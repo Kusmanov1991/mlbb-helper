@@ -36,7 +36,7 @@ s = s[:i] + MU_JS + PROF_JS + open('runtime.js', encoding='utf8').read() + s[j:]
 
 # markup
 rep('<title>Контрпики по всем линиям</title>', '<title>Контрпики MLBB по всем линиям</title>')
-rep('данные матчапов на 15–16 ноября 2026', 'матчапы на 15–17 ноября, винрейты и баны Мифической чести на 21 ноября 2026')
+rep('данные матчапов на 15–16 ноября 2026', 'матчапы на 15–17 ноября, винрейты и баны Мифической чести на 28 ноября 2026')
 rep('''      <button type="button" data-mode="known">Знаю, кто на линии</button>
       <button type="button" data-mode="blind">Пикаю вслепую</button>''',
     '''      <button type="button" data-mode="known">Знаю врага</button>
