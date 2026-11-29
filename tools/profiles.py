@@ -505,3 +505,16 @@ COMBO = {
 
 # Контрпики «на терпение» (пережить начало и перерасти) — не показываем как прямые контрпики.
 PATIENCE = ["gold:brody:bruno", "gold:granger:bruno", "gold:clint:bruno"]
+
+# Классы героев для прогноза: проверка состава и советы по предметам.
+# tank — танки с защитной сборкой; fighter — живучие бойцы (вместе с танками это фронтлайн);
+# magic/phys — основной тип урона; heal — лечение и вампиризм; cc — заметный контроль.
+_S = lambda s: s.split()
+PRED_SETS = dict(
+    tank=_S("akai atlas balmond barats baxia belerick carmilla chip esmeralda franco fredrinn gatotkaca gloo grock hylos johnson khufra lolita marcel minotaur tigreal uranus edith hilda jawhead sora cici kalea"),
+    fighter=_S("masha alice terizla minsitthar yuzhong thamuz ruby lukas khaleed xborg phoveus arlott aulus badang chou lapulapu paquito"),
+    magic=_S("alice aurora cecilion change cyclops eudora gord harith harley kadita kagura lunox luoyi lylia nana novaria odette pharsa selena vale valentina valir vexana xavier yve zetian zhask zhuxin aamon gusion karina julian joy esmeralda guinevere silvanna phoveus natan kimmy uranus edith"),
+    phys=_S("layla miya hanabi granger clint beatrix brody bruno lesley irithel karrie moskov obsidia popol wanwan ixia melissa claude yisunshin ling fanny lancelot hayabusa helcurt natalia saber hirara suyou benedetta yin martis alpha roger sun argus aldous dyrroth paquito freya zilong chou lapulapu thamuz badang terizla xborg yuzhong arlott cici sora lukas aulus masha bane khaleed hilda leomord balmond fredrinn barats jawhead minsitthar ruby alucard nolan hanzo"),
+    heal=_S("estes floryn rafaela angela alucard uranus esmeralda alice yuzhong ruby lukas khaleed thamuz aulus masha argus xborg cici minotaur"),
+    cc=_S("tigreal atlas franco kaja khufra minsitthar chou jawhead lolita johnson grock akai minotaur vale aurora eudora valir kagura carmilla marcel kalea gatotkaca edith terizla silvanna saber ruby badang belerick popol nana vexana selena xavier guinevere barats gloo baxia hilda hanabi rafaela angela hylos cyclops luoyi kadita estes floryn freya benedetta alpha yuzhong khaleed lapulapu paquito arlott odette alice clint moskov bruno ixia fredrinn helcurt natalia joy julian"),
+)
