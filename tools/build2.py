@@ -29,9 +29,9 @@ _sp=_iu.spec_from_file_location('matchups',os.path.join(os.path.dirname(os.path.
 MU_JS = 'const MU=' + json.dumps(_m.MU, ensure_ascii=False) + ';\n'
 _sp2=_iu.spec_from_file_location('profiles',os.path.join(os.path.dirname(os.path.abspath(__file__)),'profiles.py')); _p=_iu.module_from_spec(_sp2); _sp2.loader.exec_module(_p)
 J=lambda o: json.dumps(o, ensure_ascii=False)
-PROF_JS = ('const PRED_SETS=%s;\nconst PATIENCE=new Set(%s);\nconst PROF=%s;\nconst COMBO=%s;\nconst ROAM_META=%s;\nconst ROAM_CHIPS=%s;\nObject.assign(IT,%s);\nObject.assign(SP,%s);\n'
+PROF_JS = ('const PATIENCE=new Set(%s);\nconst PROF=%s;\nconst COMBO=%s;\nconst ROAM_META=%s;\nconst ROAM_CHIPS=%s;\nObject.assign(IT,%s);\nObject.assign(SP,%s);\n'
            'for(const [k,v] of Object.entries(%s))B[k]={i:v[0],s:v[1],n:v[2]};\n') % (
-    J(_p.PRED_SETS), J(_p.PATIENCE), J(_p.PROF), J(_p.COMBO), J(_p.ROAM_META), J(_p.ROAM_CHIPS), J(_p.ITEM_ADD), J(_p.SPELL_ADD), J(_p.BUILD_FIX))
+    J(_p.PATIENCE), J(_p.PROF), J(_p.COMBO), J(_p.ROAM_META), J(_p.ROAM_CHIPS), J(_p.ITEM_ADD), J(_p.SPELL_ADD), J(_p.BUILD_FIX))
 s = s[:i] + MU_JS + PROF_JS + open('runtime.js', encoding='utf8').read() + s[j:]
 
 # markup
@@ -43,15 +43,6 @@ rep('''      <button type="button" data-mode="known">Знаю, кто на ли�
       <button type="button" data-mode="blind">Вслепую</button>
       <button type="button" data-mode="draft">Баны</button>''')
 rep('<div class="seg lane" role="group" aria-label="Линия">', '<div class="seg lane" id="laneSeg" role="group" aria-label="Линия">')
-rep('''  <section class="card" id="result" aria-live="polite"></section>''',
-    '''  <section class="picker" id="pickPred" aria-label="Составы команд" hidden>
-    <h2>Составы команд</h2>
-    <div id="teams"></div>
-    <input id="q3" type="search" placeholder="Поиск героя: Линг, ling…" autocomplete="off" aria-label="Поиск героя для команды">
-    <div class="grid scroll" id="grid3"></div>
-  </section>
-
-  <section class="card" id="result" aria-live="polite"></section>''')
 rep('<div class="empty" id="empty" hidden>Такого героя в списке нет. Попробуй другое написание.</div>',
     '<div class="empty" id="empty" hidden></div>')
 rep('<p class="hint">Отметь открытых врагов с любых линий. Можно никого не отмечать: тогда порядок идёт по винрейту.</p>',
@@ -73,7 +64,6 @@ s = s[:_a] + """  <div class="switches">
       <button type="button" data-tab="exp">Опыт</button>
       <button type="button" data-tab="roam">Роум</button>
       <button type="button" data-tab="bans">Баны</button>
-      <button type="button" data-tab="predict">Прогноз</button>
     </div>
   </div>
 
@@ -83,17 +73,6 @@ s = s[:_a] + """  <div class="switches">
     <input id="q" type="search" placeholder="Поиск героя" autocomplete="off" aria-label="Поиск героя">
     <div class="grid" id="grid"></div>
     <div class="empty" id="empty" hidden></div>
-  </section>
-
-  <section class="picker" id="pickPred" aria-label="Драфт для прогноза" hidden>
-    <h2>Драфт для прогноза</h2>
-    <p class="hint">Нажимай героев по очереди: первые пять уходят в «Мы», следующие пять — в «Они». Нажми «Мы» или «Они», чтобы добавлять в этот ряд. Повторное нажатие на героя убирает его.</p>
-    <div id="teams"></div>
-    <div class="ppick" id="ppick">
-      <input id="pq" type="search" placeholder="Поиск героя" autocomplete="off" aria-label="Поиск героя для прогноза">
-      <div class="seg pseg" id="pseg" role="group" aria-label="Герои линии"></div>
-      <div class="grid" id="pgrid"></div>
-    </div>
   </section>
 
   <section class="picker" id="pickRoam" aria-label="Ситуация в драфте" hidden>
@@ -109,7 +88,6 @@ s = s[:_a] + """  <footer>
     <div><b>Золото и опыт.</b> Если соперник выбран, показываются только прямые контрпики: герои, которые по статистике выигрывают этот матчап хотя бы на +1 п.п., или контрят его механикой умений. Варианты «переживи начало и перерасти» не считаются. Если прямого контрпика нет, показаны сильнейшие герои линии по винрейту, которых этот соперник не контрит. «≈X% побед» = винрейт героя + матчап. Если соперник не выбран — сильнейшие герои линии и кто их контрит.</div>
     <div><b>План на матчап.</b> Начало и середина игры взяты из разобранной вручную пары, а если её нет — из статистики винрейта по стадиям игры (до 10, 10–16 и после 16 минуты) у обоих героев.</div>
     <div><b>Роум.</b> Восемь сильнейших роумеров патча по винрейту на Мифической чести. Оценка = половина разницы винрейта с 50% плюс бонус за отмеченную ситуацию: все восемь и так сильные, поэтому решает то, кто подходит под драфт. Если все восемь в бане, показан следующий по силе.</div>
-    <div><b>Прогноз.</b> Шанс = 50 + половина разницы суммарной силы героев в патче (у каждого винрейт − 50) + четверть суммы матчапов между героями двух команд, в пределах 25–75%. Недостающие герои считаются средними. Стадии складываются из сильных и слабых стадий каждого героя, состав проверяется по классам героев. Это оценка драфта, а не гарантия: исход больше решает игра.</div>
     <div><b>Баны.</b> Список отсортирован по угрозе = (винрейт − 50) + бан-рейт / 20. У героев, которых банят очень часто, винрейт посчитан по меньшему числу игр.</div>
     <div><b>Сборки.</b> Базовый порядок закупки на всю игру, названия как в русской версии. Сборки части героев опыта шаблонные: сверяй с рекомендуемыми в игре.</div>
     <div><b>Значки.</b> Кружки с буквами и значки предметов нарисованы для этой страницы: красный — физический урон, фиолетовый — магия, зелёный — защита, золотой — ботинки. Это не игровые иконки.</div>
@@ -124,38 +102,11 @@ css = '''
 .banrow.pk[aria-pressed="true"] b{text-decoration:none}
 .banrow.pk[aria-pressed="true"] .mk{background:var(--gold);border-color:var(--gold);color:#fff}
 .combo{margin:6px 0 0}.combo li{margin:4px 0}.combo b{font-weight:600}
-#grid,#pgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#grid .chip>span:not(.ava),#pgrid .chip>span:not(.ava){min-width:0;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word}
-#grid .chip,#pgrid .chip{padding:6px 5px;gap:5px;font-size:13px;min-height:40px}
-#grid .chip .ava,#pgrid .chip .ava{width:24px;height:24px;font-size:10px}
-@media (max-width:359px){#grid,#pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#pgrid .chip.inus{border-color:var(--good);background:var(--good-soft)}
-#pgrid .chip.inthem{border-color:var(--bad);background:var(--bad-soft)}
-.chance{display:flex;height:14px;border-radius:999px;overflow:hidden;margin:6px 0 4px}
-.chance .a{background:var(--good)}.chance .b{background:var(--bad)}
-.chlab{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
-.big{font-size:34px;font-weight:700;line-height:1.1;margin:4px 0}
-#laneSeg button{padding-left:4px;padding-right:4px;font-size:14px}
-.ppick{display:flex;flex-direction:column;gap:10px}
-#teams{display:flex;flex-direction:column;gap:8px}
-.team{display:flex;flex-direction:column;gap:6px;border:2px solid var(--line);border-radius:12px;padding:6px 8px 8px}
-.team.us.on{border-color:var(--good)}.team.them.on{border-color:var(--bad)}
-.tlab{appearance:none;border:0;background:none;font:inherit;font-weight:700;font-size:15px;text-align:left;padding:4px 0;cursor:pointer;display:flex;gap:8px;align-items:baseline;min-height:32px}
-.team.us .tlab{color:var(--good)}.team.them .tlab{color:var(--bad)}
-.tlab small{font-weight:600;font-size:13px;color:var(--muted)}
-.slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
-.slot{appearance:none;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);font:inherit;font-size:11px;font-weight:600;border-radius:10px;min-height:58px;padding:4px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;min-width:0}
-.slot>span:not(.ava){max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.slot.empty{border-style:dashed;background:transparent;cursor:default}
-.trow{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;font-size:14px}
-.trow .now{font-weight:700}
-.pseg button{font-size:13px;padding:6px 2px;min-height:38px}
-#pgrid .chip small{display:block;font-size:11px;font-weight:600}
-.tag.r{background:var(--bad-soft);color:var(--bad)}
-.itemrow{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0 0}
-.itemrow span{display:inline-flex;align-items:center;gap:6px;font-size:14px}
-.itemrow small{color:var(--muted)}
-.plan li{margin:4px 0}
+#grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#grid .chip>span:not(.ava){min-width:0;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word}
+#grid .chip{padding:6px 5px;gap:5px;font-size:13px;min-height:40px}
+#grid .chip .ava{width:24px;height:24px;font-size:10px}
+@media (max-width:359px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #chips{max-height:none;overflow:visible}
 #chips{gap:8px}
 .link[data-banpick]{display:block;text-align:left;margin:2px 0 4px}
