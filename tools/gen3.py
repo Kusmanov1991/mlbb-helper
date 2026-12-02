@@ -75,8 +75,8 @@ for k in MH:
     assert k in EN_OF_ID, k
 
 LANE_IDS = {
- "roam": [k for k in RNS['R']] + ["hilda", "jawhead"],
- "exp": [k for k in XNS['EXP']] + ["aldous", "minsitthar", "benedetta", "lukas", "silvanna", "sora", "freya", "zilong", "jawhead", "hilda", "bane"],
+ "roam": [k for k in RNS['R']] + ["hilda", "jawhead", "helcurt"],
+ "exp": [k for k in XNS['EXP']] + ["aldous", "minsitthar", "benedetta", "lukas", "silvanna", "sora", "freya", "zilong", "jawhead", "hilda", "bane", "barats", "gloo", "alpha"],
  "jungle": [k for k in XNS['JG']] + ["hirara", "alucard", "balmond", "bane", "lukas", "freya"],
  "gold": ORDER_G + ["harith"],
  "mid": ORDER_M + ["selena", "change"],
@@ -142,6 +142,15 @@ OVR = {
  "freya@jungle": b_gen(ATK, "Retribution", "Пламенное", "Тип возмездия", NJ + NEWB),
  "bane@exp": b_gen(MF, "Flicker", None, None, NF + NEWB),
  "bane@jungle": b_gen(MASS, "Retribution", "Пламенное", "Тип возмездия", NJ + NEWB),
+ # декабрь 2026: вторые линии по меню mlbbhub (страницы героев и сборок, патч 2.2.23)
+ "barats@exp": b_gen(["Tough Boots", "War Axe", "Thunder Belt", "Brute Force Breastplate", "Guardian Helmet", "Immortality"], "Vengeance", None, None,
+    "Предметы как у лесного Бартса, вместо «Кары» — «Возмездие». Против лечения и щитов — «Господство льда» вместо «Бессмертия», против магов — «Щит Афины»."),
+ "gloo@exp": b_gen(["Rapid Boots", "Cursed Helmet", "Glowing Wand", "Oracle", "Antique Cuirass", "Immortality"], "Flicker", None, None,
+    "«Пылающий жезл» поджигает и режет лечение, «Оракул» усиливает лечение от луж. Против физического урона — «Сапоги воина» вместо скороходов."),
+ "alpha@exp": b_gen(["Tough Boots", "War Axe", "Queen's Wings", "Brute Force Breastplate", "Oracle", "Immortality"], "Vengeance", None, None,
+    "Против физического урона без контроля — «Сапоги воина». Против бойцов с лечением — «Господство льда» вместо «Оракула», против магов — «Щит Афины» вместо «Бессмертия»."),
+ "helcurt@roam": b_roam(["Tough Boots", "Blade of the Heptaseas", "Sky Piercer", "Hunter Strike", "Malefic Roar", "Blade of Despair"], "Острый удар",
+    "Роум без фарма: держись сбоку от драки и лови стрелка или мага вместе с лесником, не танкуй за команду. Против лечения — «Трезубец» вместо «Клинка отчаяния», перед последним лордом — «Бессмертие»."),
 }
 
 PH = ["до 10-й минуты", "с 10-й по 16-ю минуту", "после 16-й минуты"]

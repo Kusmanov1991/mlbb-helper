@@ -140,6 +140,8 @@ css = '''
 @media (max-width:359px){#jrPool,#jgrid,#poolGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #jgrid:empty{display:none}
 .jrsel{font-size:15px}
+.jrrole{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.jrrole span{font-size:14px;color:var(--muted)}
 .wl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .wl button{appearance:none;border:0;border-radius:12px;min-height:54px;font:inherit;font-size:17px;font-weight:700;color:var(--bg);cursor:pointer}
 .wl .win{background:var(--good)}.wl .loss{background:var(--bad)}

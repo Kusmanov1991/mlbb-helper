@@ -97,6 +97,41 @@ st.tab="bans";draw(false);if(!/Следующий бан/.test(res()))bad.push("
   location.hash="#my"; st.tab="gold"; api.fromHash(); if(st.tab!=="my") bad.push("hash my");
   my.pool=new Set(); my.games=[]; my.last=null; api.saveMy();
 }
+// вторые линии: Бартс, Глу, Альфа на опыте, Хелкарт на роуме
+{
+  const my=api.my, R=()=>res(), {B,IT,SP}=api;
+  for(const id of ["barats","gloo","alpha"]) if(!LANES.exp.order.includes(id)) bad.push("exp lane "+id);
+  if(!LANES.roam.order.includes("helcurt")) bad.push("roam lane helcurt");
+  const hr=B["helcurt@roam"];
+  if(!hr||hr.r!=="Острый удар"||hr.s!=="Flicker"||!hr.i.includes("Sky Piercer")||!IT["Sky Piercer"]||!IT["Rapid Boots"]) bad.push("helcurt roam build");
+  for(const k of ["barats@exp","gloo@exp","alpha@exp"]) if(!B[k]||B[k].s==="Retribution"||B[k].r) bad.push("exp build "+k);
+  // Бартс — прямой контрпик Аргусу на опыте, сборка без «Кары»
+  my.pool=new Set(); st.ban=new Set(); st.tab="exp"; st.enemy.exp="argus";
+  const ca=api.countersOf("exp","argus"), bi=ca.findIndex(x=>x.id==="barats");
+  if(bi<0) bad.push("barats counters argus"); else { st.pick=bi; draw(false);
+    if(!/Бери: Бартс/.test(R())||!/Возмездие/.test(R())||/Кара/.test(R().split("Закуп на всю игру")[1]||"")) bad.push("barats exp render"); }
+  // против Глу на опыте
+  const cg=api.countersOf("exp","gloo").map(x=>x.id);
+  if(!["alice","ruby","aulus"].some(x=>cg.includes(x))) bad.push("gloo counters "+cg);
+  st.enemy.exp="gloo"; st.pick=0; draw(false); if(!/Бери:/.test(R())) bad.push("gloo enemy render");
+  console.log("\nпротив Глу на опыте:",api.countersOf("exp","gloo").slice(0,4).map(x=>H[x.id][0]+" "+x.meas.toFixed(1)).join(", "),
+    "| против Бартса:",api.countersOf("exp","barats").slice(0,4).map(x=>H[x.id][0]+(x.mech?"(мех)":" "+x.meas.toFixed(1))).join(", ")||"мета: "+api.metaOf("exp","barats").map(x=>H[x.id][0]).join(", "),
+    "| против Альфы:",api.countersOf("exp","alpha").slice(0,4).map(x=>H[x.id][0]+" "+x.meas.toFixed(1)).join(", ")||"мета");
+  // Хелкарт в пуле — первый на роуме, со своей сборкой и комбо
+  my.pool=new Set(["helcurt"]); my.pl={helcurt:"roam"}; st.tab="roam"; st.chips=new Set(); st.pick=0; draw(false);
+  if(!/Бери: Хелкарт/.test(R())||!/Острый удар/.test(R())||!/Как играть: Хелкарт/.test(R())||/Кара/.test(R())) bad.push("helcurt roam render");
+  // журнал: роль для героя двух линий
+  my.games=[]; my.last=null; my.pool=new Set(["gloo"]); my.pl={gloo:"roam"};
+  st.tab="my"; st.jr={h:"gloo",e:null,eSet:false,lane:null,msg:"",undo:0,io:"",confirmClear:false}; draw(false);
+  if(!/Роль:/.test(els["#jrSel"].innerHTML)||!/data-jl="roam" aria-pressed="true"/.test(els["#jrSel"].innerHTML)) bad.push("role toggle "+els["#jrSel"].innerHTML);
+  const r1=api.jrRecord(true); if(r1.l!=="roam") bad.push("lane from pool "+r1.l);
+  st.jr.h="gloo"; st.jr.lane="exp"; const r2=api.jrRecord(false); if(r2.l!=="exp") bad.push("lane chosen "+r2.l);
+  my.last={id:"argus",lane:"exp",t:Date.now()}; st.jr.h="gloo"; const r3=api.jrRecord(true); if(r3.l!=="exp"||r3.e!=="argus") bad.push("lane from enemy "+JSON.stringify(r3));
+  draw(false); const t=R().replace(/<[^>]+>/g," ").replace(/\s+/g," ");
+  if(!/По ролям Опыт 2 игры/.test(t)||!/Роум 1 игра/.test(t)) bad.push("role stats "+t.slice(0,300));
+  api.saveMy(); my.pl={}; api.loadMy(); if(my.pl.gloo!=="roam"||my.games[0].l!=="roam") bad.push("persist lanes");
+  my.pool=new Set(); my.pl={}; my.games=[]; my.last=null; api.saveMy();
+}
 // адреса
 st.tab="bans";location.hash="#predict-masha_brody";api.fromHash();if(st.tab!=="gold")bad.push("old predict link "+st.tab);
 if(els["#pickPred"]&&els["#pickPred"].hidden===false&&/Прогноз/.test(els["#pickPred"].innerHTML))bad.push("predict section left");
