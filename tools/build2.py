@@ -111,6 +111,7 @@ s = s[:_a] + """  <footer>
     <div><b>Золото и опыт.</b> Если соперник выбран, показываются только прямые контрпики: герои, которые по статистике выигрывают этот матчап хотя бы на +1 п.п., или контрят его механикой умений. Варианты «переживи начало и перерасти» не считаются. Если прямого контрпика нет, показаны сильнейшие герои линии по винрейту, которых этот соперник не контрит. «≈X% побед» = винрейт героя + матчап. Если соперник не выбран — сильнейшие герои линии и кто их контрит.</div>
     <div><b>План на матчап.</b> Начало и середина игры взяты из разобранной вручную пары, а если её нет — из статистики винрейта по стадиям игры (до 10, 10–16 и после 16 минуты) у обоих героев.</div>
     <div><b>Роум.</b> Восемь сильнейших роумеров патча по винрейту на Мифической чести. Оценка = половина разницы винрейта с 50% плюс бонус за отмеченную ситуацию: все восемь и так сильные, поэтому решает то, кто подходит под драфт. Если все восемь в бане, показан следующий по силе.</div>
+    <div><b>Тиры.</b> Свои, по винрейту героя на Мифической чести за 7 дней (один на все линии): S — от 54%, A — от 52%, B — от 50%, C — от 48%, D — ниже 48%. Знак ? — героя берут реже чем в 0,2% игр, винрейт по малому числу матчей. Тир — сила героя в патче, а не контрпик: против конкретного соперника смотри прямые контрпики.</div>
     <div><b>Мой пул и журнал.</b> Хранятся только в этом браузере, на сервер ничего не уходит. Герои из пула идут первыми в советах, если подходят под правило вкладки, а в банах показаны герои, которые их контрят. Журнал считает твой личный винрейт по героям, ролям и соперникам на линии.</div>
     <div><b>Баны.</b> Список отсортирован по угрозе = (винрейт − 50) + бан-рейт / 20. У героев, которых банят очень часто, винрейт посчитан по меньшему числу игр.</div>
     <div><b>Сборки.</b> Базовый порядок закупки на всю игру, названия как в русской версии. Сборки части героев опыта шаблонные: сверяй с рекомендуемыми в игре.</div>
@@ -127,7 +128,7 @@ css = '''
 .banrow.pk[aria-pressed="true"] .mk{background:var(--gold);border-color:var(--gold);color:#fff}
 .combo{margin:6px 0 0}.combo li{margin:4px 0}.combo b{font-weight:600}
 #grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#grid .chip>span:not(.ava){min-width:0;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word}
+#grid .chip>span:not(.ava):not(.avw){min-width:0;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word}
 #grid .chip{padding:6px 5px;gap:5px;font-size:13px;min-height:40px}
 #grid .chip .ava{width:24px;height:24px;font-size:10px}
 @media (max-width:359px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -135,7 +136,7 @@ css = '''
 #jrPool,#jgrid,#poolGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #jrPool .chip,#jgrid .chip,#poolGrid .chip{padding:6px 5px;gap:5px;font-size:13px;min-height:40px}
 #jrPool .chip .ava,#jgrid .chip .ava,#poolGrid .chip .ava{width:24px;height:24px;font-size:10px}
-#jrPool .chip>span:not(.ava),#jgrid .chip>span:not(.ava),#poolGrid .chip>span:not(.ava){min-width:0;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word}
+#jrPool .chip>span:not(.ava):not(.avw),#jgrid .chip>span:not(.ava):not(.avw),#poolGrid .chip>span:not(.ava):not(.avw){min-width:0;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word}
 #jrPool>p,#jgrid>p,#poolGrid>p{grid-column:1/-1}
 @media (max-width:359px){#jrPool,#jgrid,#poolGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #jgrid:empty{display:none}
@@ -164,6 +165,17 @@ ul.stat li:last-child{border-bottom:0}
 label.link{display:inline-block}
 .link.rec{align-self:flex-start;padding:2px 0;font-size:14px}
 .poolnow{font-size:14px}
+.avw{position:relative;display:inline-flex;flex:none}
+.tr{display:inline-grid;place-items:center;min-width:15px;height:15px;padding:0 3px;border-radius:8px;font:700 10px/1 var(--body);font-style:normal;letter-spacing:0}
+.avw .tr{position:absolute;right:-5px;bottom:-4px;box-shadow:0 0 0 1.5px var(--panel)}
+.tr.tS{background:var(--gold);color:var(--bg)}.tr.tA{background:var(--good);color:var(--bg)}
+.tr.tB{background:var(--panel-2);color:var(--ink)}.tr.tC{background:var(--panel-2);color:var(--muted)}.tr.tD{background:var(--bad-soft);color:var(--bad)}
+#grid .chip,#jrPool .chip,#jgrid .chip,#poolGrid .chip{gap:8px}
+.tag.r{background:var(--bad-soft);color:var(--bad)}
+.tiers{display:flex;flex-direction:column;gap:8px}
+.tierrow{display:flex;gap:10px;align-items:baseline;font-size:14px;line-height:1.45}
+.tierrow .tr{flex:none;min-width:24px;height:22px;border-radius:6px;font-size:13px}
+.tierrow sup{color:var(--muted);font-size:10px}
 #chips{max-height:none;overflow:visible}
 #chips{gap:8px}
 .link[data-banpick]{display:block;text-align:left;margin:2px 0 4px}

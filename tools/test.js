@@ -5,7 +5,7 @@ const els={};const mk=id=>els[id]||(els[id]={id,innerHTML:"",hidden:false,value:
 global.document={querySelector:q=>mk(q),querySelectorAll:()=>[]};
 global.localStorage={d:{},getItem(k){return k in this.d?this.d[k]:null},setItem(k,v){this.d[k]=String(v)},removeItem(k){delete this.d[k]}};
 global.location={hash:""};global.history={replaceState(_,__,h){location.hash=h}};global.addEventListener=()=>{};global.matchMedia=()=>({matches:true});
-const api=new Function(s+";return {st,draw,LANES,BL,B,H,IT,SP,MH,PROF,ROAM_META,ROAM_CHIPS,countersOf,metaOf,roamRank,fromHash,MU,my,saveMy,loadMy,jrRecord,jrUndo,importMy,poolThreats,autoEnemy,nGames,STORE_KEY};")();
+const api=new Function(s+";return {st,draw,LANES,BL,B,H,IT,SP,MH,PROF,ROAM_META,ROAM_CHIPS,countersOf,metaOf,roamRank,fromHash,MU,my,saveMy,loadMy,jrRecord,jrUndo,importMy,poolThreats,autoEnemy,nGames,STORE_KEY,tierOf,fewGames};")();
 const {st,draw,LANES,B,H,IT,SP,MH,PROF,ROAM_META,ROAM_CHIPS}=api;const bad=[];
 const res=()=>els["#result"].innerHTML;
 // сборки: 6 предметов, все предметы и заклинания известны
@@ -131,6 +131,20 @@ st.tab="bans";draw(false);if(!/Следующий бан/.test(res()))bad.push("
   if(!/По ролям Опыт 2 игры/.test(t)||!/Роум 1 игра/.test(t)) bad.push("role stats "+t.slice(0,300));
   api.saveMy(); my.pl={}; api.loadMy(); if(my.pl.gloo!=="roam"||my.games[0].l!=="roam") bad.push("persist lanes");
   my.pool=new Set(); my.pl={}; my.games=[]; my.last=null; api.saveMy();
+}
+// тиры
+{
+  const R=()=>res(), T=api.tierOf;
+  const want={masha:"S",irithel:"S",obsidia:"A",melissa:"B",beatrix:"C",franco:"D"};
+  for(const k in want) if(T(k)!==want[k]) bad.push("tier "+k+" "+T(k)+" wr "+MH[k][0]);
+  if(!api.fewGames("lolita")||api.fewGames("masha")) bad.push("fewGames");
+  api.my.pool=new Set(); st.ban=new Set(); st.tab="gold"; st.enemy.gold=null; st.pick=0; draw(false);
+  if(!/Тир-лист линии золота/.test(R())||!/<i class="tr tS">S<\/i><span>Иритель/.test(R())) bad.push("gold tier list");
+  if(!/class="tr t[SABCD]"/.test(els["#grid"].innerHTML)) bad.push("grid tier badge");
+  st.tab="exp"; st.enemy.exp="masha"; draw(false); if(!/-тир/.test(R())) bad.push("verdict tier tag");
+  st.tab="roam"; st.chips=new Set(); draw(false);
+  if(!/Тир-лист роума/.test(R())||!/Лолита<sup>\?<\/sup>/.test(R())) bad.push("roam tier list");
+  for(const lane of ["gold","exp","roam"]){const c={};LANES[lane].order.forEach(id=>c[T(id)]=(c[T(id)]||0)+1);console.log("тиры",lane,JSON.stringify(c));}
 }
 // адреса
 st.tab="bans";location.hash="#predict-masha_brody";api.fromHash();if(st.tab!=="gold")bad.push("old predict link "+st.tab);
