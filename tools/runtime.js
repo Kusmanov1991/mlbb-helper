@@ -337,7 +337,7 @@ function drawJr(){
 }
 function drawMyStats(){
   const G=my.games, n=G.length, J=st.jr;
-  const io=`<div class="trow"><button class="link" type="button" data-export="1">Скачать копию</button><label class="link" for="jfile">Загрузить копию</label>${n?`<button class="link" type="button" data-clear="1">Очистить журнал</button>`:""}</div>
+  const io=`<div class="trow">${n&&canExport()?`<button class="link" type="button" data-export="1">Скачать копию</button>`:""}<label class="link" for="jfile">Загрузить копию</label>${n?`<button class="link" type="button" data-clear="1">Очистить журнал</button>`:""}</div>
     ${J.confirmClear?`<div class="next">Удалить все записи (${nGames(n)})? <button class="link" type="button" data-clearyes="1">Да, удалить</button> <button class="link" type="button" data-clearno="1">Отмена</button></div>`:""}
     ${J.io?`<p class="note">${esc(J.io)}</p>`:""}
     <p class="note">${storeOk?"Записи и пул хранятся только в этом браузере на этом телефоне. Чтобы не потерять их, добавь сайт на главный экран и иногда скачивай копию.":"Браузер не даёт сохранять данные (например, в приватном режиме): записи пропадут, когда закроешь страницу."}</p>`;
@@ -384,15 +384,33 @@ function drawPool(){
   $("#poolNow").innerHTML=P.length?`<b>В пуле ${P.length}:</b> ${groups.map(([l,xs])=>`${LANE_NAME[l]} — ${xs.map(id=>esc(H[id][0])).join(", ")}`).join("; ")}. Нажми на героя ещё раз, чтобы убрать.`
     :"Пул пуст. Нажми на героев, на которых уверенно играешь, — обычно хватает 2–3 на каждую роль.";
 }
-function exportMy(){
+// сохранение копии: внутри Claude — через площадку (capability downloads), в обычном браузере — ссылкой на файл
+let DL=null, dlState=typeof window!=="undefined"&&window.claude&&typeof window.claude.use==="function"?"wait":"blob";
+if(dlState==="wait"){
+  try{window.claude.use("downloads").then(ns=>{DL=ns;dlState=ns?"claude":"none";if(st.tab==="my")drawMyStats();},
+    ()=>{dlState="none";if(st.tab==="my")drawMyStats();});}
+  catch(e){dlState="none";}
+}
+const canExport=()=>dlState==="blob"||dlState==="claude";
+async function exportMy(){
+  const filename="mlbb-zhurnal-"+new Date().toISOString().slice(0,10)+".json";
   const data=JSON.stringify({app:"mlbb-helper",v:1,saved:new Date().toISOString(),pool:[...my.pool],games:my.games});
+  if(dlState==="claude"){
+    try{const r=await DL.save({filename,data}); st.jr.io=r&&r.status==="delivered"?"Копия передана.":"Копия сохранена: файл "+filename+".";}
+    catch(e){
+      const c=e&&e.code;
+      st.jr.io=c==="declined"?"Сохранение отменено.":c==="rate_limited"?"Подожди пару секунд и нажми ещё раз."
+        :c==="host_unavailable"?"Это приложение не умеет сохранять файлы: открой страницу в браузере.":"Сохранить файл здесь не получилось.";
+      if(c!=="declined"&&c!=="rate_limited") dlState="none";
+    }
+    return;
+  }
   try{
     const a=document.createElement("a");
     a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));
-    a.download="mlbb-zhurnal-"+new Date().toISOString().slice(0,10)+".json";
-    document.body.appendChild(a); a.click();
+    a.download=filename; document.body.appendChild(a); a.click();
     setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);
-    st.jr.io="Копия сохранена в загрузки: файл mlbb-zhurnal с сегодняшней датой.";
+    st.jr.io="Копия сохранена в загрузки: файл "+filename+".";
   }catch(e){st.jr.io="Этот браузер не дал скачать файл.";}
 }
 function importMy(text){
@@ -483,7 +501,7 @@ $("#result").addEventListener("click",e=>{
   if(d.rec){const lane=laneOf(); J.h=d.rec; J.e=lane?st.enemy[lane]:null; J.eSet=true; J.msg=""; J.undo=0;
     st.tab="my"; st.pick=0; $("#jq").value=""; draw(false); $("#pickMy").scrollIntoView({block:"start"}); return;}
   if(d.del){jrUndo(+d.del); J.msg=""; drawJr(); drawMyStats(); return;}
-  if(d.export){exportMy(); drawMyStats(); return;}
+  if(d.export){exportMy().then(drawMyStats); return;}
   if(d.clear){J.confirmClear=true; drawMyStats(); return;}
   if(d.clearyes){my.games=[]; saveMy(); J.confirmClear=false; J.io="Журнал очищен."; J.msg=""; J.undo=0; drawJr(); drawMyStats(); return;}
   if(d.clearno){J.confirmClear=false; drawMyStats(); return;}
