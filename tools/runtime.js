@@ -8,14 +8,40 @@ const AB={popol:"ПК",luoyi:"ЛЙ",xborg:"ИБ",yisunshin:"ЛС",lapulapu:"ЛЛ
 const ava=(id,big)=>{const ru=H[id][0];let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))%360;
  return `<span class="ava${big?" big":""}" style="background:hsl(${h} 42% 38%)" aria-hidden="true">${AB[id]||ru.slice(0,2)}</span>`;};
 const LANE_NAME={gold:"Золото",mid:"Мид",roam:"Роум",exp:"Опыт",jungle:"Лес"};
-const TITLE={gold:"линии золота",exp:"линии опыта",roam:"для роума",bans:"и баны"};
+const TITLE={gold:"линии золота",exp:"линии опыта",roam:"для роума",bans:"и баны",my:"и мой журнал"};
 const RU2ID={};for(const k in H)RU2ID[H[k][0]]=k;
 const wrOf=id=>MH[id]?MH[id][0]:50;
 const banOf=id=>MH[id]?MH[id][1]:0;
 const popOf=id=>POP[id]||0;
-const TABS=["gold","exp","roam","bans"];   // мид и лес спрятаны: данные остались, вкладок нет
+const TABS=["gold","exp","roam","bans","my"];   // мид и лес спрятаны: данные остались, вкладок нет
 
-const st={tab:"gold",enemy:{gold:null,exp:null},pick:0,ban:new Set(),chips:new Set()};
+const st={tab:"gold",enemy:{gold:null,exp:null},pick:0,ban:new Set(),chips:new Set(),
+  jr:{h:null,e:null,eSet:false,msg:"",undo:0,io:"",confirmClear:false},poolLane:"gold"};
+
+// ---------- мой пул и журнал матчей: хранятся только в этом браузере ----------
+const STORE_KEY="mlbbHelper.v1";
+const my={pool:new Set(),games:[],last:null};   // last — последний выбранный соперник по линии: {id,lane,t}
+let storeOk=true;
+function cleanGames(a){
+  return (Array.isArray(a)?a:[]).filter(g=>g&&H[g.h]&&(g.w===0||g.w===1)&&+g.t>0)
+    .map(g=>({t:+g.t,h:g.h,w:g.w,e:g.e&&H[g.e]?g.e:null})).sort((a,b)=>a.t-b.t);
+}
+function loadMy(){
+  try{
+    const x=JSON.parse(localStorage.getItem(STORE_KEY)||"{}")||{};
+    my.pool=new Set((x.pool||[]).filter(id=>H[id]));
+    my.games=cleanGames(x.games);
+    const L=x.last; my.last=L&&H[L.id]&&(L.lane==="gold"||L.lane==="exp")&&+L.t>0?L:null;
+    storeOk=true;
+  }catch(e){storeOk=false;}
+}
+function saveMy(){
+  try{localStorage.setItem(STORE_KEY,JSON.stringify({v:1,pool:[...my.pool],games:my.games,last:my.last}));storeOk=true;}
+  catch(e){storeOk=false;}
+  return storeOk;
+}
+const isMine=id=>my.pool.has(id);
+const star=id=>isMine(id)?"★ ":"";
 const laneOf=()=>st.tab==="gold"||st.tab==="exp"?st.tab:null;
 
 // ---------- общие куски ----------
@@ -74,15 +100,18 @@ function countersOf(lane,e){
     if(c===e||st.ban.has(c)) continue;
     const meas=net(c,e), pe=E.p.find(p=>p[0]===c);
     const mech=!!(pe&&pe[1]==null&&pe[3]!=="wr"&&!PATIENCE.has(lane+":"+e+":"+c));
-    if(meas>=MIN_EDGE) out.push({id:c,meas,mech:false,pe});
-    else if(mech&&meas>=0) out.push({id:c,meas:0,mech:true,pe});
+    if(meas>=MIN_EDGE) out.push({id:c,meas,mech:false,pe,mine:isMine(c)});
+    else if(mech&&meas>=0) out.push({id:c,meas:0,mech:true,pe,mine:isMine(c)});
   }
-  return out.sort((a,b)=>(b.meas-a.meas)||(wrOf(b.id)-wrOf(a.id)));
+  // твои герои из пула — первыми: контрпик, на котором не умеешь играть, не поможет
+  return out.sort((a,b)=>(b.mine-a.mine)||(b.meas-a.meas)||(wrOf(b.id)-wrOf(a.id)));
 }
-// мета патча: самые сильные герои линии, которых этот соперник не контрит
+// мета патча: самые сильные герои линии, которых этот соперник не контрит; твои герои из пула — первыми
 function metaOf(lane,e){
-  return poolOf(lane).filter(c=>c!==e&&!st.ban.has(c)&&(!e||net(c,e)>=0))
-    .sort((a,b)=>wrOf(b)-wrOf(a)).slice(0,5).map(c=>({id:c,meas:e?net(c,e):0,mech:false,pe:null,meta:true}));
+  const ok=c=>c!==e&&!st.ban.has(c)&&(!e||net(c,e)>=0), byWr=(a,b)=>wrOf(b)-wrOf(a);
+  const mine=poolOf(lane).filter(c=>ok(c)&&isMine(c)).sort(byWr);
+  const meta=poolOf(lane).filter(c=>ok(c)&&!isMine(c)).sort(byWr).slice(0,5);
+  return [...mine,...meta].map(c=>({id:c,meas:e?net(c,e):0,mech:false,pe:null,meta:true,mine:isMine(c)}));
 }
 // кто на линии контрит героя (для предупреждения)
 const laneCounters=(lane,c)=>poolOf(lane).filter(y=>y!==c&&!st.ban.has(y)&&net(y,c)>=MIN_EDGE).sort((a,b)=>net(b,c)-net(a,c));
@@ -109,10 +138,11 @@ function planBlock(lane,c,e){
     ${mu?"":row("Против соперника",pv.vs)}${row("Докупи",buy)}</ul></div>
     ${pc.play?`<div><h2 class="sp">Как играть: ${esc(H[c][0])}</h2><p class="why">${esc(pc.play)}</p>${comboBlock(c)}</div>`:""}`;
 }
+const recLink=id=>`<button class="link rec" type="button" data-rec="${id}">Сыграл? Записать результат: ${esc(H[id][0])}</button>`;
 const edgeTxt=x=>x.meta?`винрейт ${num(wrOf(x.id))}%`:x.mech?"контрит механикой умений":`${fmt(x.meas)} в матчапе · ≈${num(wrOf(x.id)+x.meas)}% побед`;
 function pickList(list){
   return `<ul class="bans">${list.map((x,i)=>{const on=i===st.pick, b=banOf(x.id);
-    return `<li><button type="button" class="banrow pk" data-i="${i}" aria-pressed="${on}">${ava(x.id)}<span class="bn"><b>${esc(H[x.id][0])}</b><small>${esc(edgeTxt(x))}${b>=20?` · банят в ${Math.round(b)}%`:""}</small></span><span class="mk">${on?"выбран":"смотреть"}</span></button></li>`;}).join("")}</ul>`;
+    return `<li><button type="button" class="banrow pk" data-i="${i}" aria-pressed="${on}">${ava(x.id)}<span class="bn"><b>${star(x.id)}${esc(H[x.id][0])}</b><small>${x.mine?"твой пул · ":""}${esc(edgeTxt(x))}${b>=20?` · банят в ${Math.round(b)}%`:""}</small></span><span class="mk">${on?"выбран":"смотреть"}</span></button></li>`;}).join("")}</ul>`;
 }
 function drawGrid(){
   const lane=laneOf(), q=$("#q").value.trim().toLowerCase(), sel=st.enemy[lane];
@@ -137,15 +167,21 @@ function drawVs(lane,e){
   if(!list.length){$("#result").innerHTML=`${bannedLine()}<p class="why">Все герои линии в бане.</p>`;return;}
   if(st.pick>=list.length) st.pick=0;
   const x=list[st.pick], c=x.id, mu=MU[lane+":"+e+":"+c];
-  const why=x.meta?(x.meas>0?"Прямым контрпиком не считается, но по статистике этот матчап ему немного удобнее.":"Прямого контрпика к этому сопернику нет. Это сильный герой патча, и соперник его не контрит.")
+  const why=x.meta?(x.meas>0?"Прямым контрпиком не считается, но по статистике этот матчап ему немного удобнее."
+      :x.mine?"Прямого контрпика к этому сопернику нет. Это твой герой, и соперник его не контрит.":"Прямого контрпика к этому сопернику нет. Это сильный герой патча, и соперник его не контрит.")
     :(mu&&mu.w)||(x.pe&&x.pe[2])||"По статистике выигрывает этот матчап.";
   const tag=x.meta?`<span class="tag k">мета патча</span>`:x.mech?`<span class="tag k">по механике</span>`:`<span class="tag m">${fmt(x.meas)}</span>`;
   const flat=d.ph.every(v=>v===0);
+  const shown=new Set(list.map(y=>y.id)), others=poolOf(lane).filter(y=>isMine(y)&&y!==e&&!shown.has(y));
+  const mineBlock=others.length?`<div><h2 class="sp">Остальные твои герои против соперника</h2><div class="rows">${others.map(y=>{const v=net(y,e), banned=st.ban.has(y);
+      return `<span class="pill${!banned&&v<=-MIN_EDGE?" bad":""}">${esc(H[y][0])}<i>${banned?"в бане":v<=-MIN_EDGE?sgn(v)+" · невыгодно":v>=MIN_EDGE?sgn(v):"ровно"}</i></span>`;}).join("")}</div></div>`:"";
   $("#result").innerHTML=`${bannedLine()}
     <div class="versus">Против: <b>${esc(H[e][0])}</b>${st.ban.has(e)?` <span class="tag k">в бане</span>`:""}</div>
     <div><h2 class="sp">${hasC?"Прямые контрпики":"Прямого контрпика нет — сильные герои патча"}</h2>${pickList(list)}</div>
-    <div class="verdict">${ava(c,true)}<span class="name">Бери: ${esc(H[c][0])}</span>${tag}</div>
+    ${mineBlock}
+    <div class="verdict">${ava(c,true)}<span class="name">Бери: ${esc(H[c][0])}</span>${tag}${x.mine?`<span class="tag w">твой пул</span>`:""}</div>
     <p class="why">${esc(why)}</p>
+    ${recLink(c)}
     ${banWarn(c)}${banButton(c)}
     ${planBlock(lane,c,e)}
     ${buildBlock(c,lane)}
@@ -163,9 +199,10 @@ function drawBlind(lane){
   const c=list[st.pick].id, pc=PROF[c]||{}, cnt=laneCounters(lane,c).slice(0,5);
   $("#result").innerHTML=`${bannedLine()}
     <div class="versus">Соперник по линии не выбран</div>
-    <div><h2 class="sp">Сильные герои патча на ${lane==="gold"?"линии золота":"линии опыта"}</h2>${pickList(list)}</div>
-    <div class="verdict">${ava(c,true)}<span class="name">${esc(H[c][0])}</span><span class="tag m">${num(wrOf(c))}% побед</span></div>
+    <div><h2 class="sp">${list.some(y=>y.mine)?"Твои герои и сильные герои патча":"Сильные герои патча на "+(lane==="gold"?"линии золота":"линии опыта")}</h2>${pickList(list)}</div>
+    <div class="verdict">${ava(c,true)}<span class="name">${esc(H[c][0])}</span><span class="tag m">${num(wrOf(c))}% побед</span>${isMine(c)?`<span class="tag w">твой пул</span>`:""}</div>
     <p class="why">${cnt.length?`Его контрит на линии ${esc(H[cnt[0]][0])} — если соперник уже открыт и это не он, бери смело.`:"Прямых контрпиков на линии у него нет: можно брать, не видя соперника."}</p>
+    ${recLink(c)}
     ${banWarn(c)}${banButton(c)}
     ${pc.play?`<div><h2 class="sp">Как играть: ${esc(H[c][0])}</h2><p class="why">${esc(pc.play)}</p>${comboBlock(c)}</div>`:""}
     ${cnt.length?`<div><h2 class="sp">Кто его контрит на линии</h2><div class="rows">${cnt.map(y=>`<span class="pill bad">${esc(H[y][0])}<i>−${num(net(y,c))}</i></span>`).join("")}</div></div>`:""}
@@ -177,16 +214,18 @@ function drawBlind(lane){
 const ROAM_WR=0.5;  // все восемь и так метовые: половина разницы винрейта, чтобы ситуация решала
 const CHIP_TXT={};ROAM_CHIPS.forEach(([k,t])=>CHIP_TXT[k]=t);
 function roamRank(){
-  const meta=ROAM_META.filter(m=>!st.ban.has(m.id)).map(m=>{
-    const base=(wrOf(m.id)-50)*ROAM_WR, up=[[base,`Сила в патче: винрейт ${num(wrOf(m.id))}% на Мифической чести`]];
+  const mk=(id,m)=>{const base=(wrOf(id)-50)*ROAM_WR, up=[[base,`Сила в патче: винрейт ${num(wrOf(id))}% на Мифической чести`]];
     let sc=base;
-    for(const k of st.chips){const v=m.tags[k]; if(v){sc+=v;up.push([v,CHIP_TXT[k]]);}}
-    return {m,id:m.id,sc,up};
-  }).sort((a,b)=>b.sc-a.sc);
-  if(meta.length) return meta;
-  // все метовые в бане: берём следующих по силе из всех роумеров
-  return BL.roam.map(c=>c.id).filter(id=>!st.ban.has(id)&&!ROAM_META.some(m=>m.id===id))
-    .map(id=>({m:null,id,sc:wrOf(id)-50,up:[[wrOf(id)-50,`Сила в патче: винрейт ${num(wrOf(id))}% на Мифической чести`]]})).sort((a,b)=>b.sc-a.sc);
+    if(m)for(const k of st.chips){const v=m.tags[k]; if(v){sc+=v;up.push([v,CHIP_TXT[k]]);}}
+    return {m,id,sc,up,mine:isMine(id)};};
+  const metaIds=new Set(ROAM_META.map(m=>m.id));
+  const meta=ROAM_META.filter(m=>!st.ban.has(m.id)).map(m=>mk(m.id,m));
+  const extra=poolOf("roam").filter(id=>isMine(id)&&!metaIds.has(id)&&!st.ban.has(id)).map(id=>mk(id,null));
+  const all=[...meta,...extra].sort((a,b)=>(b.mine-a.mine)||(b.sc-a.sc));   // твои герои из пула — первыми
+  if(all.length) return all;
+  // все метовые и твои в бане: берём следующих по силе из всех роумеров
+  return BL.roam.map(c=>c.id).filter(id=>!st.ban.has(id)&&!metaIds.has(id))
+    .map(id=>({m:null,id,sc:wrOf(id)-50,up:[[wrOf(id)-50,`Сила в патче: винрейт ${num(wrOf(id))}% на Мифической чести`]],mine:false})).sort((a,b)=>b.sc-a.sc);
 }
 function drawChips(){
   $("#chips").innerHTML=ROAM_CHIPS.map(([k,t])=>`<button class="tog" type="button" data-chip="${k}" aria-pressed="${st.chips.has(k)}">${esc(t)}</button>`).join("")+
@@ -197,17 +236,21 @@ function drawRoam(){
   if(!r.length){$("#result").innerHTML=`${bannedLine()}<p class="why">Все роумеры в бане.</p>`;return;}
   if(st.pick>=r.length) st.pick=0;
   const x=r[st.pick], c=x.id, m=x.m;
-  const list=ROAM_META.map(mm=>{const on=st.ban.has(mm.id), idx=r.findIndex(y=>y.id===mm.id);
-    return `<li><button type="button" class="banrow" ${on?`data-unban="${mm.id}"`:`data-i="${idx}"`} aria-pressed="${on}">${ava(mm.id)}<span class="bn"><b>${esc(H[mm.id][0])}</b><small>винрейт ${num(wrOf(mm.id))}% · банят в ${Math.round(banOf(mm.id))}%</small></span><span class="mk">${on?"в бане":idx===st.pick?"выбран":"смотреть"}</span></button></li>`;}).join("");
+  const rowOf=id=>{const on=st.ban.has(id), idx=r.findIndex(y=>y.id===id);
+    return `<li><button type="button" class="banrow" ${on?`data-unban="${id}"`:`data-i="${idx}"`} aria-pressed="${on}">${ava(id)}<span class="bn"><b>${star(id)}${esc(H[id][0])}</b><small>винрейт ${num(wrOf(id))}% · банят в ${Math.round(banOf(id))}%</small></span><span class="mk">${on?"в бане":idx===st.pick?"выбран":"смотреть"}</span></button></li>`;};
+  const mineIds=poolOf("roam").filter(isMine).sort((a,b)=>{const ia=r.findIndex(y=>y.id===a), ib=r.findIndex(y=>y.id===b);return (ia<0?99:ia)-(ib<0?99:ib);});
+  const list=ROAM_META.map(mm=>rowOf(mm.id)).join("");
   $("#result").innerHTML=`${bannedLine()}
     <div class="verdict">${ava(c,true)}<span class="name">Бери: ${esc(H[c][0])}</span><span class="tag m">${num(wrOf(c))}% побед</span></div>
-    ${m?`<p class="why">${esc(m.when)}</p>`:`<p class="why">Все метовые роумеры в бане: это следующий по силе в патче.</p>`}
+    ${m?`<p class="why">${esc(m.when)}</p>`:x.mine?`<p class="why">Твой герой из пула. Его нет среди восьми метовых роумеров патча, поэтому отметки ситуации на него не влияют.</p>`:`<p class="why">Все метовые роумеры в бане: это следующий по силе в патче.</p>`}
+    ${recLink(c)}
     <div><h2 class="sp">Почему он</h2><ul class="pm">${x.up.map(pmLine).join("")}</ul></div>
     ${banWarn(c)}${banButton(c)}
     ${m?`<div><h2 class="sp">Как играть</h2><p class="why">${esc(m.play)}</p>${comboBlock(c)}</div>`:""}
     ${buildBlock(c,"roam")}
+    ${mineIds.length?`<div><h2 class="sp">Твои роумеры</h2><ul class="bans">${mineIds.map(rowOf).join("")}</ul></div>`:""}
     <div><h2 class="sp">Метовые роумеры патча</h2><ul class="bans">${list}</ul></div>
-    <p class="note">Порядок: половина разницы винрейта с 50% плюс бонусы за отмеченную ситуацию. Забаненный герой выпадает из рекомендации.</p>`;
+    <p class="note">Порядок: сначала твои герои из пула, дальше по оценке — половина разницы винрейта с 50% плюс бонусы за отмеченную ситуацию. Забаненный герой выпадает из рекомендации.</p>`;
 }
 
 // ---------- баны ----------
@@ -224,9 +267,13 @@ function drawBans(){
   const next=list.filter(id=>!st.ban.has(id)).slice(0,3);
   const bq=($("#bq")&&$("#bq").value||"").trim().toLowerCase();
   const found=bq?Object.keys(MH).filter(id=>matches(id,bq)).slice(0,10):[];
+  const threats=poolThreats();
   $("#result").innerHTML=`
     <div><h2 class="sp">Кого банить на Мифической чести (25–49 звёзд)</h2>
       <p class="note">Каждая команда банит 5 героев. Отмечать баны не обязательно: если отметишь, эти герои пропадут из советов на всех вкладках.</p></div>
+    ${threats.length?`<div><h2 class="sp">Опасны для твоих героев</h2><ul class="bans">${threats.map(t=>{const on=st.ban.has(t.id);
+      return `<li><button type="button" class="banrow" data-ban="${t.id}" aria-pressed="${on}">${ava(t.id)}<span class="bn"><b>${esc(H[t.id][0])}</b><small>${t.vs.length?"контрит: "+t.vs.map(([p,v])=>esc(H[p][0])+" "+sgn(v)).join(", "):""}${t.j?`${t.vs.length?" · ":""}по журналу ты ${t.j} против него`:""}</small></span><span class="mk">${on?"в бане":"бан"}</span></button></li>`;}).join("")}</ul>
+      <p class="note">Если твой бан свободен, бань отсюда: эти герои мешают именно твоему пулу.</p></div>`:""}
     <div class="next"><span>Следующий бан:</span> ${next.map(id=>`<b>${esc(H[id][0])}</b>`).join(", ")}</div>
     <ul class="bans">${list.map(id=>{const g=banGroup(id),[w,b]=MH[id],on=st.ban.has(id);
       return `<li><button type="button" class="banrow" data-ban="${id}" aria-pressed="${on}">${ava(id)}<span class="bn"><b>${esc(H[id][0])}</b><small>винрейт ${num(w)}% · банят в ${Math.round(b)}%</small></span>${g?`<span class="tag ${g[1]}">${g[0]}</span>`:""}<span class="mk">${on?"в бане":"бан"}</span></button></li>`;}).join("")}</ul>
@@ -234,6 +281,140 @@ function drawBans(){
       <input id="bq" type="search" placeholder="Имя героя" autocomplete="off" aria-label="Найти героя для бана" value="${esc(bq)}">
       <div class="alts" id="bfound">${found.map(id=>`<button class="alt" type="button" data-ban="${id}" aria-pressed="${st.ban.has(id)}">${ava(id)}${esc(H[id][0])}<span class="e">${st.ban.has(id)?"в бане":"бан"}</span></button>`).join("")}</div></div>
     ${st.ban.size?`<button class="link" type="button" data-reset="1">Новый матч: снять все баны</button>`:""}`;
+}
+
+// ---------- вкладка «Мои»: запись матча, статистика, пул ----------
+const HERO_LANES=["gold","exp","roam","mid","jungle"];
+const heroLane=id=>HERO_LANES.find(l=>LANES[l].order.includes(id))||null;
+const plural=(n,f)=>{const a=n%10,b=n%100;return f[a===1&&b!==11?0:a>=2&&a<=4&&(b<10||b>=20)?1:2];};
+const nGames=n=>n+" "+plural(n,["игра","игры","игр"]);
+const pct=(w,n)=>n?Math.round(w/n*100):0;
+const LAST_TTL=60*60*1000;   // соперник, выбранный в драфте, подставляется в запись в течение часа
+const MON=["янв","фев","мар","апр","мая","июн","июл","авг","сен","окт","ноя","дек"];
+function when(t){
+  const d=new Date(t), now=new Date(), hm=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+  const day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(), dd=Math.round((day(now)-day(d))/864e5);
+  return dd===0?"сегодня, "+hm:dd===1?"вчера, "+hm:d.getDate()+" "+MON[d.getMonth()]+", "+hm;
+}
+// соперник по линии из драфта: если недавно выбран на вкладке золота или опыта и герой с той же линии
+function autoEnemy(h){
+  const L=my.last;
+  if(!h||!L||Date.now()-L.t>LAST_TTL||L.id===h) return null;
+  return LANES[L.lane].order.includes(h)?L.id:null;
+}
+const jrEnemy=()=>st.jr.eSet?st.jr.e:autoEnemy(st.jr.h);
+function jrRecord(w){
+  const J=st.jr; if(!J.h) return null;
+  const e=jrEnemy(), g={t:Date.now(),h:J.h,w:w?1:0,e:e||null};
+  if(my.games.length&&my.games[my.games.length-1].t>=g.t) g.t=my.games[my.games.length-1].t+1;
+  my.games.push(g);
+  if(e&&my.last&&my.last.id===e) my.last=null;   // соперник использован — в следующую запись не подставлять
+  saveMy();
+  J.msg=`Записано: ${H[g.h][0]} — ${g.w?"победа":"поражение"}${e?` (соперник: ${H[e][0]})`:""}.`;
+  J.undo=g.t; J.e=null; J.eSet=false; J.confirmClear=false;
+  return g;
+}
+function jrUndo(t){
+  my.games=my.games.filter(g=>g.t!==t); saveMy();
+  st.jr.msg="Запись отменена."; st.jr.undo=0;
+}
+function drawJr(){
+  const J=st.jr, q=$("#jq").value.trim().toLowerCase();
+  if(!J.h&&my.games.length){J.h=my.games[my.games.length-1].h;J.eSet=false;}
+  const chip=id=>`<button class="chip" type="button" data-jh="${id}" aria-pressed="${id===J.h}">${ava(id)}<span>${esc(H[id][0])}</span></button>`;
+  const pool=[...my.pool].sort((a,b)=>popOf(b)-popOf(a));
+  if(J.h&&!my.pool.has(J.h)) pool.unshift(J.h);
+  $("#jrPool").innerHTML=pool.length?pool.map(chip).join("")
+    :`<p class="note">Отметь свой пул внизу страницы — тогда твои герои будут здесь, и запись займёт два нажатия. А пока найди героя через поиск.</p>`;
+  const found=q?Object.keys(H).filter(id=>matches(id,q)&&!pool.includes(id)).sort((a,b)=>popOf(b)-popOf(a)).slice(0,9):[];
+  $("#jgrid").innerHTML=found.map(chip).join("")||(q&&!pool.some(id=>matches(id,q))?`<p class="note">Такого героя нет. Попробуй другое написание.</p>`:"");
+  const e=jrEnemy();
+  $("#jrSel").innerHTML=J.h?`Герой: <b>${esc(H[J.h][0])}</b>${e?` · соперник на линии: <b>${esc(H[e][0])}</b> <button class="link" type="button" data-noe="1">убрать</button>`:""}`
+    :"Выбери героя, на котором играл, и нажми результат.";
+  $("#jrWin").disabled=!J.h; $("#jrLoss").disabled=!J.h;
+  $("#jrMsg").hidden=!J.msg;
+  $("#jrMsg").innerHTML=J.msg?`${esc(J.msg)}${J.undo?` <button class="link" type="button" data-undo="${J.undo}">Отменить</button>`:""}`:"";
+}
+function drawMyStats(){
+  const G=my.games, n=G.length, J=st.jr;
+  const io=`<div class="trow"><button class="link" type="button" data-export="1">Скачать копию</button><label class="link" for="jfile">Загрузить копию</label>${n?`<button class="link" type="button" data-clear="1">Очистить журнал</button>`:""}</div>
+    ${J.confirmClear?`<div class="next">Удалить все записи (${nGames(n)})? <button class="link" type="button" data-clearyes="1">Да, удалить</button> <button class="link" type="button" data-clearno="1">Отмена</button></div>`:""}
+    ${J.io?`<p class="note">${esc(J.io)}</p>`:""}
+    <p class="note">${storeOk?"Записи и пул хранятся только в этом браузере на этом телефоне. Чтобы не потерять их, добавь сайт на главный экран и иногда скачивай копию.":"Браузер не даёт сохранять данные (например, в приватном режиме): записи пропадут, когда закроешь страницу."}</p>`;
+  if(!n){
+    $("#result").innerHTML=`<div><h2 class="sp">Моя статистика</h2><p class="why">Пока нет записей. После каждой игры отмечай героя и результат — через 10–20 игр здесь будет видно, на ком и против кого ты реально выигрываешь.</p></div>${io}`;
+    return;
+  }
+  const w=G.filter(g=>g.w).length, l10=G.slice(-10), w10=l10.filter(g=>g.w).length;
+  let streak=0; const sw=G[n-1].w; for(let i=n-1;i>=0&&G[i].w===sw;i--) streak++;
+  const by=key=>{const m=new Map(); for(const g of G){const k=key(g); if(!k) continue; const r=m.get(k)||{k,n:0,w:0}; r.n++; r.w+=g.w; m.set(k,r);} return [...m.values()];};
+  const heroes=by(g=>g.h).sort((a,b)=>b.n-a.n||pct(b.w,b.n)-pct(a.w,a.n));
+  const roles=by(g=>heroLane(g.h)).sort((a,b)=>b.n-a.n);
+  const foes=by(g=>g.e).filter(r=>r.n>=2).sort((a,b)=>(b.n-b.w)-(a.n-a.w)||b.n-a.n).slice(0,8);
+  const tips=[];
+  if(n<10) tips.push(`Пока ${nGames(n)} — для выводов мало. После 10–20 игр картина станет надёжнее.`);
+  const solid=heroes.filter(r=>r.n>=5), byWr=solid.slice().sort((a,b)=>pct(b.w,b.n)-pct(a.w,a.n));
+  const best=byWr[0], worst=byWr[byWr.length-1];
+  if(best&&pct(best.w,best.n)>=55) tips.push(`Лучше всего у тебя идёт ${H[best.k][0]}: ${best.w} из ${best.n}. Бери чаще.`);
+  if(worst&&worst!==best&&pct(worst.w,worst.n)<=40) tips.push(`Хуже всего идёт ${H[worst.k][0]}: ${worst.w} из ${worst.n}. Возьми паузу на этом герое или убери его из пула.`);
+  const hard=foes.find(r=>r.n>=3&&r.w/r.n<=0.34);
+  if(hard) tips.push(`Тяжёлый соперник — ${H[hard.k][0]}: ${hard.w}–${hard.n-hard.w}. Выбери его на вкладке своей линии: там прямые контрпики и план на матчап. В драфте его стоит банить.`);
+  const cls=r=>r.n<5?"few":pct(r.w,r.n)>=55?"up":pct(r.w,r.n)<=45?"dn":"";
+  const row=(label,r)=>`<li><span class="sn"><b>${label}</b><small>${nGames(r.n)} · ${r.w}–${r.n-r.w}${r.n<5?" · мало игр":""}</small></span><span class="wr ${cls(r)}">${pct(r.w,r.n)}%</span></li>`;
+  $("#result").innerHTML=`
+    <div><h2 class="sp">Моя статистика</h2>
+      <div class="kpis"><div><b>${n}</b>${plural(n,["игра","игры","игр"])}</div><div><b>${pct(w,n)}%</b>побед</div><div><b>${w10}–${l10.length-w10}</b>последние ${l10.length}</div></div></div>
+    ${streak>=2?`<p class="note">Серия: ${streak} ${sw?plural(streak,["победа","победы","побед"]):plural(streak,["поражение","поражения","поражений"])} подряд.${sw?"":" Если играешь на тильте — сделай перерыв."}</p>`:""}
+    ${tips.length?`<ul class="plain">${tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`:""}
+    ${roles.length>1?`<div><h2 class="sp">По ролям</h2><ul class="stat">${roles.map(r=>row(LANE_NAME[r.k],r)).join("")}</ul></div>`:""}
+    <div><h2 class="sp">По героям</h2><ul class="stat">${heroes.map(r=>row(`${ava(r.k)} ${esc(H[r.k][0])}`,r)).join("")}</ul></div>
+    ${foes.length?`<div><h2 class="sp">Соперники на линии</h2><ul class="stat">${foes.map(r=>row(`${ava(r.k)} ${esc(H[r.k][0])}`,r)).join("")}</ul>
+      <p class="note">Твой винрейт против этих героев. Соперник записывается сам, если перед игрой выбрал его на вкладке своей линии.</p></div>`:""}
+    <div><h2 class="sp">Последние игры</h2><ul class="stat">${G.slice(-10).reverse().map(g=>`<li>${ava(g.h)}<span class="sn"><b>${esc(H[g.h][0])}</b><small>${when(g.t)}${g.e?" · соперник: "+esc(H[g.e][0]):""}</small></span><span class="wr ${g.w?"up":"dn"}">${g.w?"победа":"поражение"}</span><button class="link x" type="button" data-del="${g.t}" aria-label="Удалить запись: ${esc(H[g.h][0])}, ${when(g.t)}">×</button></li>`).join("")}</ul></div>
+    ${io}`;
+}
+const POOL_LANES=[["gold","Золото"],["exp","Опыт"],["roam","Роум"]];
+function drawPool(){
+  const q=$("#poolq").value.trim().toLowerCase(), L=st.poolLane, P=[...my.pool];
+  $("#poolSeg").innerHTML=POOL_LANES.map(([k,t])=>`<button type="button" data-pl="${k}" aria-pressed="${!q&&L===k}">${t}</button>`).join("");
+  const ids=(q?Object.keys(H).filter(id=>matches(id,q)):poolOf(L)).slice().sort((a,b)=>popOf(b)-popOf(a));
+  $("#poolGrid").innerHTML=ids.map(id=>`<button class="chip" type="button" data-pool="${id}" aria-pressed="${isMine(id)}">${ava(id)}<span>${star(id)}${esc(H[id][0])}</span></button>`).join("")
+    ||`<p class="note">Такого героя нет. Попробуй другое написание.</p>`;
+  const groups=HERO_LANES.map(l=>[l,P.filter(id=>heroLane(id)===l)]).filter(([,xs])=>xs.length);
+  $("#poolNow").innerHTML=P.length?`<b>В пуле ${P.length}:</b> ${groups.map(([l,xs])=>`${LANE_NAME[l]} — ${xs.map(id=>esc(H[id][0])).join(", ")}`).join("; ")}. Нажми на героя ещё раз, чтобы убрать.`
+    :"Пул пуст. Нажми на героев, на которых уверенно играешь, — обычно хватает 2–3 на каждую роль.";
+}
+function exportMy(){
+  const data=JSON.stringify({app:"mlbb-helper",v:1,saved:new Date().toISOString(),pool:[...my.pool],games:my.games});
+  try{
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));
+    a.download="mlbb-zhurnal-"+new Date().toISOString().slice(0,10)+".json";
+    document.body.appendChild(a); a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);
+    st.jr.io="Копия сохранена в загрузки: файл mlbb-zhurnal с сегодняшней датой.";
+  }catch(e){st.jr.io="Этот браузер не дал скачать файл.";}
+}
+function importMy(text){
+  let x; try{x=JSON.parse(text);}catch(e){return "Это не похоже на копию журнала.";}
+  if(!x||!Array.isArray(x.games)) return "Это не похоже на копию журнала.";
+  const seen=new Set(my.games.map(g=>g.t+":"+g.h)); let add=0, addP=0;
+  for(const g of cleanGames(x.games)){const k=g.t+":"+g.h; if(!seen.has(k)){seen.add(k);my.games.push(g);add++;}}
+  my.games.sort((a,b)=>a.t-b.t);
+  for(const id of (Array.isArray(x.pool)?x.pool:[]))if(H[id]&&!my.pool.has(id)){my.pool.add(id);addP++;}
+  saveMy();
+  return `Загружено: ${add} ${plural(add,["новая запись","новые записи","новых записей"])}${addP?`, героев в пул: ${addP}`:""}.`;
+}
+// герои, опасные для твоего пула: сумма их матчапов против твоих героев и тяжёлые соперники из журнала
+function poolThreats(){
+  if(!my.pool.size) return [];
+  const mine=[...my.pool], jr=new Map();
+  for(const g of my.games)if(g.e){const r=jr.get(g.e)||{n:0,w:0}; r.n++; r.w+=g.w; jr.set(g.e,r);}
+  return Object.keys(MH).filter(x=>!isMine(x)).map(x=>{
+      const vs=mine.map(p=>[p,net(x,p)]).filter(([,v])=>v>=MIN_EDGE).sort((a,b)=>b[1]-a[1]);
+      const j=jr.get(x), jbad=j&&j.n>=3&&j.w/j.n<=0.34;
+      return {id:x,s:vs.reduce((a,[,v])=>a+v,0)+(jbad?3:0),vs,j:jbad?`${j.w}–${j.n-j.w}`:""};})
+    .filter(t=>(t.s>=2&&wrOf(t.id)>=48)||t.j).sort((a,b)=>b.s-a.s).slice(0,5);
 }
 
 // ---------- отрисовка и адрес ----------
@@ -245,9 +426,11 @@ function draw(scroll){
   document.querySelectorAll("[data-tab]").forEach(b=>{if(b.closest(".switches"))b.setAttribute("aria-pressed",b.dataset.tab===st.tab);});
   $("#laneTitle").textContent=TITLE[st.tab];
   const lane=laneOf();
-  $("#pickKnown").hidden=!lane; $("#pickRoam").hidden=st.tab!=="roam"; $("#sitCard").hidden=st.tab==="bans";
+  $("#pickKnown").hidden=!lane; $("#pickRoam").hidden=st.tab!=="roam";
+  $("#pickMy").hidden=st.tab!=="my"; $("#poolCard").hidden=st.tab!=="my"; $("#sitCard").hidden=st.tab==="bans"||st.tab==="my";
   if(lane){drawGrid(); st.enemy[lane]?drawVs(lane,st.enemy[lane]):drawBlind(lane);}
   else if(st.tab==="roam"){drawChips();drawRoam();}
+  else if(st.tab==="my"){drawJr();drawMyStats();drawPool();}
   else drawBans();
   if(SIT[st.tab]) $("#sit").innerHTML=SIT[st.tab].map(([en,t])=>`<div>${ico(en)}<p><b>${esc(IT[en][0])}</b>${esc(t)}</p></div>`).join("");
   setHash();
@@ -259,6 +442,7 @@ function draw(scroll){
 function fromHash(){
   const h=location.hash.slice(1); if(!h) return false;
   if(h==="bans"||h==="draft"){st.tab="bans";return true;}
+  if(h==="my"){st.tab="my";return true;}
   if(h==="roam"||h.startsWith("roam-")){st.tab="roam";return true;}
   if(h==="gold"||h==="exp"){st.tab=h;return true;}
   if(EG[h]){st.tab="gold";st.enemy.gold=h;return true;}
@@ -273,10 +457,13 @@ document.querySelector(".switches").addEventListener("click",e=>{
   st.tab=b.dataset.tab; st.pick=0; $("#q").value=""; draw(false);
 });
 $("#grid").addEventListener("click",e=>{const b=e.target.closest(".chip"); if(!b) return;
-  const lane=laneOf(), id=b.dataset.id; st.enemy[lane]=st.enemy[lane]===id?null:id; st.pick=0; $("#q").value=""; draw(true);});
+  const lane=laneOf(), id=b.dataset.id; st.enemy[lane]=st.enemy[lane]===id?null:id; st.pick=0; $("#q").value="";
+  if(st.enemy[lane]){my.last={id,lane,t:Date.now()};saveMy();}
+  draw(true);});
 $("#unknownRow").addEventListener("click",e=>{if(e.target.id==="unk"){st.enemy[laneOf()]=null;st.pick=0;draw(false);}});
 $("#empty").addEventListener("click",e=>{const b=e.target.closest("[data-golane]"); if(!b) return;
-  st.tab=b.dataset.golane; st.enemy[st.tab]=b.dataset.id; st.pick=0; $("#q").value=""; draw(true);});
+  st.tab=b.dataset.golane; st.enemy[st.tab]=b.dataset.id; st.pick=0; $("#q").value="";
+  my.last={id:b.dataset.id,lane:st.tab,t:Date.now()}; saveMy(); draw(true);});
 $("#pickRoam").addEventListener("click",e=>{const b=e.target.closest("button"); if(!b) return;
   if(b.dataset.chipclear){st.chips.clear();}
   else if(b.dataset.chip){const k=b.dataset.chip; st.chips.has(k)?st.chips.delete(k):st.chips.add(k);}
@@ -290,7 +477,41 @@ $("#result").addEventListener("click",e=>{
   if(d.unban){st.ban.delete(d.unban);draw(false);return;}
   if(d.ban){st.ban.has(d.ban)?st.ban.delete(d.ban):st.ban.add(d.ban);st.pick=0;drawBans();return;}
   if(d.reset){st.ban.clear();st.pick=0;if($("#bq"))$("#bq").value="";drawBans();return;}
-  if(d.tab){st.tab=d.tab;st.pick=0;draw(true);}
+  if(d.tab){st.tab=d.tab;st.pick=0;draw(true);return;}
+  // журнал
+  const J=st.jr;
+  if(d.rec){const lane=laneOf(); J.h=d.rec; J.e=lane?st.enemy[lane]:null; J.eSet=true; J.msg=""; J.undo=0;
+    st.tab="my"; st.pick=0; $("#jq").value=""; draw(false); $("#pickMy").scrollIntoView({block:"start"}); return;}
+  if(d.del){jrUndo(+d.del); J.msg=""; drawJr(); drawMyStats(); return;}
+  if(d.export){exportMy(); drawMyStats(); return;}
+  if(d.clear){J.confirmClear=true; drawMyStats(); return;}
+  if(d.clearyes){my.games=[]; saveMy(); J.confirmClear=false; J.io="Журнал очищен."; J.msg=""; J.undo=0; drawJr(); drawMyStats(); return;}
+  if(d.clearno){J.confirmClear=false; drawMyStats(); return;}
+});
+$("#pickMy").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return; const d=b.dataset, J=st.jr;
+  if(d.jh){J.h=d.jh; J.eSet=false; J.msg=""; J.undo=0; $("#jq").value="";}
+  else if(d.noe){J.e=null; J.eSet=true;}
+  else if(d.res!=null){if(!jrRecord(d.res==="1")) return; J.io=""; drawMyStats();}
+  else if(d.undo){jrUndo(+d.undo); drawMyStats();}
+  else return;
+  drawJr();
+});
+$("#jq").addEventListener("input",drawJr);
+$("#poolCard").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return; const d=b.dataset;
+  if(d.pl){st.poolLane=d.pl; $("#poolq").value="";}
+  else if(d.pool){my.pool.has(d.pool)?my.pool.delete(d.pool):my.pool.add(d.pool); saveMy(); drawJr();}
+  else return;
+  drawPool();
+});
+$("#poolq").addEventListener("input",drawPool);
+$("#jfile").addEventListener("change",e=>{
+  const f=e.target.files&&e.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{st.jr.io=importMy(String(r.result)); e.target.value=""; drawJr(); drawMyStats(); drawPool();};
+  r.onerror=()=>{st.jr.io="Не получилось прочитать файл."; drawMyStats();};
+  r.readAsText(f);
 });
 $("#result").addEventListener("input",e=>{
   if(e.target.id!=="bq") return;
@@ -299,4 +520,4 @@ $("#result").addEventListener("input",e=>{
 });
 $("#q").addEventListener("input",drawGrid);
 addEventListener("hashchange",()=>{if(fromHash()){st.pick=0;draw(false);}});
-fromHash(); draw(false);
+loadMy(); fromHash(); draw(false);

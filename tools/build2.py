@@ -64,6 +64,7 @@ s = s[:_a] + """  <div class="switches">
       <button type="button" data-tab="exp">Опыт</button>
       <button type="button" data-tab="roam">Роум</button>
       <button type="button" data-tab="bans">Баны</button>
+      <button type="button" data-tab="my">Мои</button>
     </div>
   </div>
 
@@ -81,13 +82,36 @@ s = s[:_a] + """  <div class="switches">
     <div class="pool" id="chips"></div>
   </section>
 
+  <section class="picker" id="pickMy" aria-label="Записать матч" hidden>
+    <h2>Записать матч</h2>
+    <div class="grid" id="jrPool"></div>
+    <input id="jq" type="search" placeholder="Другой герой" autocomplete="off" aria-label="Найти героя для записи">
+    <div class="grid" id="jgrid"></div>
+    <div class="jrsel" id="jrSel"></div>
+    <div class="wl"><button type="button" class="win" id="jrWin" data-res="1" disabled>Победа</button><button type="button" class="loss" id="jrLoss" data-res="0" disabled>Поражение</button></div>
+    <div class="jrmsg" id="jrMsg" role="status" hidden></div>
+    <input type="file" id="jfile" accept=".json,application/json" hidden>
+  </section>
+
 """ + s[_b:]
+# пул героев — отдельной карточкой под результатом на вкладке «Мои»
+s = s.replace('''  <section class="card" id="result" aria-live="polite"></section>''', '''  <section class="card" id="result" aria-live="polite"></section>
+
+  <section class="card" id="poolCard" aria-label="Мой пул героев" hidden>
+    <div><h2 class="sp">Мой пул героев</h2><p class="note">Отметь героев, на которых уверенно играешь. На вкладках они будут первыми и со звёздочкой, а в банах появятся герои, опасные для них.</p></div>
+    <div class="poolnow" id="poolNow"></div>
+    <div class="seg" id="poolSeg" role="group" aria-label="Линия"></div>
+    <input id="poolq" type="search" placeholder="Поиск героя" autocomplete="off" aria-label="Найти героя для пула">
+    <div class="grid" id="poolGrid"></div>
+  </section>''', 1)
+assert 'id="poolCard"' in s
 _a = s.index('  <footer>'); _b = s.index('  </footer>')
 s = s[:_a] + """  <footer>
     <div><b>Откуда данные.</b> Винрейты и баны — Мифическая честь (25–49 звёзд) за 7 дней. Матчапы «+N п.п.» — насколько винрейт героя вырастает против конкретного врага по ранговым играм всех рангов. Источник — mlbbhub.</div>
     <div><b>Золото и опыт.</b> Если соперник выбран, показываются только прямые контрпики: герои, которые по статистике выигрывают этот матчап хотя бы на +1 п.п., или контрят его механикой умений. Варианты «переживи начало и перерасти» не считаются. Если прямого контрпика нет, показаны сильнейшие герои линии по винрейту, которых этот соперник не контрит. «≈X% побед» = винрейт героя + матчап. Если соперник не выбран — сильнейшие герои линии и кто их контрит.</div>
     <div><b>План на матчап.</b> Начало и середина игры взяты из разобранной вручную пары, а если её нет — из статистики винрейта по стадиям игры (до 10, 10–16 и после 16 минуты) у обоих героев.</div>
     <div><b>Роум.</b> Восемь сильнейших роумеров патча по винрейту на Мифической чести. Оценка = половина разницы винрейта с 50% плюс бонус за отмеченную ситуацию: все восемь и так сильные, поэтому решает то, кто подходит под драфт. Если все восемь в бане, показан следующий по силе.</div>
+    <div><b>Мой пул и журнал.</b> Хранятся только в этом браузере, на сервер ничего не уходит. Герои из пула идут первыми в советах, если подходят под правило вкладки, а в банах показаны герои, которые их контрят. Журнал считает твой личный винрейт по героям, ролям и соперникам на линии.</div>
     <div><b>Баны.</b> Список отсортирован по угрозе = (винрейт − 50) + бан-рейт / 20. У героев, которых банят очень часто, винрейт посчитан по меньшему числу игр.</div>
     <div><b>Сборки.</b> Базовый порядок закупки на всю игру, названия как в русской версии. Сборки части героев опыта шаблонные: сверяй с рекомендуемыми в игре.</div>
     <div><b>Значки.</b> Кружки с буквами и значки предметов нарисованы для этой страницы: красный — физический урон, фиолетовый — магия, зелёный — защита, золотой — ботинки. Это не игровые иконки.</div>
@@ -107,6 +131,37 @@ css = '''
 #grid .chip{padding:6px 5px;gap:5px;font-size:13px;min-height:40px}
 #grid .chip .ava{width:24px;height:24px;font-size:10px}
 @media (max-width:359px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#laneSeg button{padding-left:4px;padding-right:4px;font-size:14px}
+#jrPool,#jgrid,#poolGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#jrPool .chip,#jgrid .chip,#poolGrid .chip{padding:6px 5px;gap:5px;font-size:13px;min-height:40px}
+#jrPool .chip .ava,#jgrid .chip .ava,#poolGrid .chip .ava{width:24px;height:24px;font-size:10px}
+#jrPool .chip>span:not(.ava),#jgrid .chip>span:not(.ava),#poolGrid .chip>span:not(.ava){min-width:0;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word}
+#jrPool>p,#jgrid>p,#poolGrid>p{grid-column:1/-1}
+@media (max-width:359px){#jrPool,#jgrid,#poolGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#jgrid:empty{display:none}
+.jrsel{font-size:15px}
+.wl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.wl button{appearance:none;border:0;border-radius:12px;min-height:54px;font:inherit;font-size:17px;font-weight:700;color:var(--bg);cursor:pointer}
+.wl .win{background:var(--good)}.wl .loss{background:var(--bad)}
+.wl button:disabled{opacity:.35;cursor:default}
+.jrmsg{font-size:14px;background:var(--panel-2);border-radius:10px;padding:8px 12px}
+.jrmsg .link{padding:0 0 0 6px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:2px}
+.kpis div{background:var(--panel-2);border-radius:10px;padding:8px 6px;text-align:center;font-size:12px;color:var(--muted)}
+.kpis b{display:block;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+ul.stat{list-style:none;margin:0;padding:0}
+ul.stat li{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+ul.stat li:last-child{border-bottom:0}
+.stat .sn{display:flex;flex-direction:column;min-width:0}
+.stat .sn b{display:flex;align-items:center;gap:8px}
+.stat .sn small{font-size:12px;color:var(--muted)}
+.stat .wr{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat .wr.up{color:var(--good)}.stat .wr.dn{color:var(--bad)}.stat .wr.few{color:var(--muted);font-weight:600}
+.stat .x{padding:4px 8px;text-decoration:none;font-size:20px;line-height:1;color:var(--muted)}
+.trow{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
+label.link{display:inline-block}
+.link.rec{align-self:flex-start;padding:2px 0;font-size:14px}
+.poolnow{font-size:14px}
 #chips{max-height:none;overflow:visible}
 #chips{gap:8px}
 .link[data-banpick]{display:block;text-align:left;margin:2px 0 4px}
