@@ -29,7 +29,7 @@ const banOf=id=>MH[id]?MH[id][1]:0;
 const popOf=id=>POP[id]||0;
 const TABS=["gold","exp","roam","bans","my"];   // мид и лес спрятаны: данные остались, вкладок нет
 
-const st={tab:"gold",enemy:{gold:null,exp:null},pick:0,ban:new Set(),chips:new Set(),
+const st={tab:"gold",enemy:{gold:null,exp:null},pick:0,ban:new Set(),roamSel:null,
   jr:{h:null,e:null,eSet:false,lane:null,msg:"",undo:0,io:"",confirmClear:false},poolLane:"gold"};
 
 // ---------- мой пул и журнал матчей: хранятся только в этом браузере ----------
@@ -227,47 +227,28 @@ function drawBlind(lane){
 }
 
 // ---------- роум: метовые герои + ситуация ----------
-const ROAM_WR=0.5;  // все восемь и так метовые: половина разницы винрейта, чтобы ситуация решала
-const CHIP_TXT={};ROAM_CHIPS.forEach(([k,t])=>CHIP_TXT[k]=t);
-function roamRank(){
-  const mk=(id,m)=>{const base=(wrOf(id)-50)*ROAM_WR, up=[[base,`Сила в патче: винрейт ${num(wrOf(id))}% на Мифической чести`]];
-    let sc=base;
-    if(m)for(const k of st.chips){const v=m.tags[k]; if(v){sc+=v;up.push([v,CHIP_TXT[k]]);}}
-    return {m,id,sc,up,mine:isMine(id)};};
-  const metaIds=new Set(ROAM_META.map(m=>m.id));
-  const meta=ROAM_META.filter(m=>!st.ban.has(m.id)).map(m=>mk(m.id,m));
-  const extra=poolOf("roam").filter(id=>isMine(id)&&!metaIds.has(id)&&!st.ban.has(id)).map(id=>mk(id,null));
-  const all=[...meta,...extra].sort((a,b)=>(b.mine-a.mine)||(b.sc-a.sc));   // твои герои из пула — первыми
-  if(all.length) return all;
-  // все метовые и твои в бане: берём следующих по силе из всех роумеров
-  return BL.roam.map(c=>c.id).filter(id=>!st.ban.has(id)&&!metaIds.has(id))
-    .map(id=>({m:null,id,sc:wrOf(id)-50,up:[[wrOf(id)-50,`Сила в патче: винрейт ${num(wrOf(id))}% на Мифической чести`]],mine:false})).sort((a,b)=>b.sc-a.sc);
-}
-function drawChips(){
-  $("#chips").innerHTML=ROAM_CHIPS.map(([k,t])=>`<button class="tog" type="button" data-chip="${k}" aria-pressed="${st.chips.has(k)}">${esc(t)}</button>`).join("")+
-    (st.chips.size?`<button class="link" type="button" data-chipclear="1">Сбросить</button>`:"");
+// ---------- роум: мои роумеры и метовые роумеры патча ----------
+const ROAM_M={}; ROAM_META.forEach(m=>ROAM_M[m.id]=m);
+function roamLists(){
+  const byWr=(a,b)=>wrOf(b)-wrOf(a);
+  return {mine:poolOf("roam").filter(isMine).sort(byWr), meta:ROAM_META.map(m=>m.id).filter(id=>!isMine(id)).sort(byWr)};
 }
 function drawRoam(){
-  const r=roamRank();
-  if(!r.length){$("#result").innerHTML=`${bannedLine()}<p class="why">Все роумеры в бане.</p>`;return;}
-  if(st.pick>=r.length) st.pick=0;
-  const x=r[st.pick], c=x.id, m=x.m;
-  const rowOf=id=>{const on=st.ban.has(id), idx=r.findIndex(y=>y.id===id);
-    return `<li><button type="button" class="banrow" ${on?`data-unban="${id}"`:`data-i="${idx}"`} aria-pressed="${on}">${avaT(id)}<span class="bn"><b>${star(id)}${esc(H[id][0])}</b><small>винрейт ${num(wrOf(id))}% · банят в ${Math.round(banOf(id))}%</small></span><span class="mk">${on?"в бане":idx===st.pick?"выбран":"смотреть"}</span></button></li>`;};
-  const mineIds=poolOf("roam").filter(isMine).sort((a,b)=>{const ia=r.findIndex(y=>y.id===a), ib=r.findIndex(y=>y.id===b);return (ia<0?99:ia)-(ib<0?99:ib);});
-  const list=ROAM_META.map(mm=>rowOf(mm.id)).join("");
-  $("#result").innerHTML=`${bannedLine()}
-    <div class="verdict">${ava(c,true)}<span class="name">Бери: ${esc(H[c][0])}</span>${tierTag(c)}<span class="tag k">${num(wrOf(c))}% побед</span></div>
-    ${m?`<p class="why">${esc(m.when)}</p>`:x.mine?`<p class="why">Твой герой из пула. Его нет среди восьми метовых роумеров патча, поэтому отметки ситуации на него не влияют.</p>`:`<p class="why">Все метовые роумеры в бане: это следующий по силе в патче.</p>`}
-    ${recLink(c)}
-    <div><h2 class="sp">Почему он</h2><ul class="pm">${x.up.map(pmLine).join("")}</ul></div>
-    ${banWarn(c)}${banButton(c)}
-    ${m?`<div><h2 class="sp">Как играть</h2><p class="why">${esc(m.play)}</p>${comboBlock(c)}</div>`:COMBO[c]?`<div><h2 class="sp">Как играть: ${esc(H[c][0])}</h2>${comboBlock(c)}</div>`:""}
+  const {mine,meta}=roamLists(), free=[...mine,...meta].filter(id=>!st.ban.has(id));
+  // выбор запоминается, только если герой нажат вручную; иначе — первый свободный из моих, потом из метовых
+  const c=free.includes(st.roamSel)?st.roamSel:(free[0]||null), m=c&&ROAM_M[c];
+  const rowOf=id=>{const on=st.ban.has(id), sel=id===c;
+    return `<li><button type="button" class="banrow${on?"":" pk"}" ${on?`data-unban="${id}"`:`data-rsel="${id}"`} aria-pressed="${on||sel}">${avaT(id)}<span class="bn"><b>${esc(H[id][0])}</b><small>винрейт ${num(wrOf(id))}%${banOf(id)>=20?` · банят в ${Math.round(banOf(id))}%`:""}</small></span><span class="mk">${on?"в бане":sel?"выбран":"смотреть"}</span></button></li>`;};
+  $("#result").innerHTML=`
+    <div><h2 class="sp">Мои роумеры</h2>${mine.length?`<ul class="bans">${mine.map(rowOf).join("")}</ul>`
+      :`<p class="note">Пока пусто: отметь своих роумеров в пуле на вкладке «Мои», и они появятся здесь первыми. <button class="link" type="button" data-tab="my">Открыть «Мои»</button></p>`}</div>
+    <div><h2 class="sp">Метовые роумеры патча</h2><ul class="bans">${meta.map(rowOf).join("")}</ul></div>
+    ${c?`<div class="verdict" id="rcard">${ava(c,true)}<span class="name">${esc(H[c][0])}</span>${tierTag(c)}<span class="tag k">${num(wrOf(c))}% побед</span>${isMine(c)?`<span class="tag w">твой пул</span>`:""}</div>
+    ${m?`<p class="why">${esc(m.when)}</p>`:""}
+    ${m||COMBO[c]?`<div><h2 class="sp">Как играть</h2>${m?`<p class="why">${esc(m.play)}</p>`:""}${comboBlock(c)}</div>`:""}
     ${buildBlock(c,"roam")}
-    ${mineIds.length?`<div><h2 class="sp">Твои роумеры</h2><ul class="bans">${mineIds.map(rowOf).join("")}</ul></div>`:""}
-    <div><h2 class="sp">Метовые роумеры патча</h2><ul class="bans">${list}</ul></div>
-    <p class="note">Порядок: сначала твои герои из пула, дальше по оценке — половина разницы винрейта с 50% плюс бонусы за отмеченную ситуацию. Забаненный герой выпадает из рекомендации.</p>
-    ${tierBlock(poolOf("roam"),"Тир-лист роума")}`;
+    ${recLink(c)}`
+    :`<p class="why">Все эти роумеры в бане: нажми на героя, чтобы снять бан.</p>`}`;
 }
 
 // ---------- баны ----------
@@ -474,10 +455,10 @@ function draw(scroll){
   document.querySelectorAll("[data-tab]").forEach(b=>{if(b.closest(".switches"))b.setAttribute("aria-pressed",b.dataset.tab===st.tab);});
   $("#laneTitle").textContent=TITLE[st.tab];
   const lane=laneOf();
-  $("#pickKnown").hidden=!lane; $("#pickRoam").hidden=st.tab!=="roam";
-  $("#pickMy").hidden=st.tab!=="my"; $("#poolCard").hidden=st.tab!=="my"; $("#sitCard").hidden=st.tab==="bans"||st.tab==="my";
+  $("#pickKnown").hidden=!lane;
+  $("#pickMy").hidden=st.tab!=="my"; $("#poolCard").hidden=st.tab!=="my"; $("#sitCard").hidden=st.tab==="bans"||st.tab==="my"||st.tab==="roam";
   if(lane){drawGrid(); st.enemy[lane]?drawVs(lane,st.enemy[lane]):drawBlind(lane);}
-  else if(st.tab==="roam"){drawChips();drawRoam();}
+  else if(st.tab==="roam"){drawRoam();}
   else if(st.tab==="my"){drawJr();drawMyStats();drawPool();}
   else drawBans();
   if(SIT[st.tab]) $("#sit").innerHTML=SIT[st.tab].map(([en,t])=>`<div>${ico(en)}<p><b>${esc(IT[en][0])}</b>${esc(t)}</p></div>`).join("");
@@ -512,15 +493,12 @@ $("#unknownRow").addEventListener("click",e=>{if(e.target.id==="unk"){st.enemy[l
 $("#empty").addEventListener("click",e=>{const b=e.target.closest("[data-golane]"); if(!b) return;
   st.tab=b.dataset.golane; st.enemy[st.tab]=b.dataset.id; st.pick=0; $("#q").value="";
   my.last={id:b.dataset.id,lane:st.tab,t:Date.now()}; saveMy(); draw(true);});
-$("#pickRoam").addEventListener("click",e=>{const b=e.target.closest("button"); if(!b) return;
-  if(b.dataset.chipclear){st.chips.clear();}
-  else if(b.dataset.chip){const k=b.dataset.chip; st.chips.has(k)?st.chips.delete(k):st.chips.add(k);}
-  else return;
-  st.pick=0; drawChips(); drawRoam();});
 $("#result").addEventListener("click",e=>{
   const a=e.target.closest("button"); if(!a) return;
   const d=a.dataset;
   if(d.i!=null){st.pick=+d.i;draw(false);return;}
+  if(d.rsel){st.roamSel=d.rsel;drawRoam();const smooth=!matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const card=$("#rcard"); if(card) card.scrollIntoView({behavior:smooth?"smooth":"auto",block:"start"}); return;}
   if(d.banpick){st.ban.add(d.banpick);st.pick=0;draw(false);return;}
   if(d.unban){st.ban.delete(d.unban);draw(false);return;}
   if(d.ban){st.ban.has(d.ban)?st.ban.delete(d.ban):st.ban.add(d.ban);st.pick=0;drawBans();return;}

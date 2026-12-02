@@ -5,8 +5,8 @@ const els={};const mk=id=>els[id]||(els[id]={id,innerHTML:"",hidden:false,value:
 global.document={querySelector:q=>mk(q),querySelectorAll:()=>[]};
 global.localStorage={d:{},getItem(k){return k in this.d?this.d[k]:null},setItem(k,v){this.d[k]=String(v)},removeItem(k){delete this.d[k]}};
 global.location={hash:""};global.history={replaceState(_,__,h){location.hash=h}};global.addEventListener=()=>{};global.matchMedia=()=>({matches:true});
-const api=new Function(s+";return {st,draw,LANES,BL,B,H,IT,SP,MH,PROF,ROAM_META,ROAM_CHIPS,countersOf,metaOf,roamRank,fromHash,MU,my,saveMy,loadMy,jrRecord,jrUndo,importMy,poolThreats,autoEnemy,nGames,STORE_KEY,tierOf,fewGames};")();
-const {st,draw,LANES,B,H,IT,SP,MH,PROF,ROAM_META,ROAM_CHIPS}=api;const bad=[];
+const api=new Function(s+";return {st,draw,LANES,BL,B,H,IT,SP,MH,PROF,ROAM_META,countersOf,metaOf,fromHash,MU,my,saveMy,loadMy,jrRecord,jrUndo,importMy,poolThreats,autoEnemy,nGames,STORE_KEY,tierOf,fewGames};")();
+const {st,draw,LANES,B,H,IT,SP,MH,PROF,ROAM_META}=api;const bad=[];
 const res=()=>els["#result"].innerHTML;
 // сборки: 6 предметов, все предметы и заклинания известны
 for(const k in B){const base=k.split("@")[0];if(!H[base])bad.push("noH "+k);if(B[k].i.length!==6)bad.push("len "+k);for(const i of B[k].i)if(!IT[i])bad.push("item "+k+":"+i);if(!SP[B[k].s])bad.push("sp "+k+":"+B[k].s);}
@@ -24,10 +24,22 @@ for(const lane of ["gold","exp"]){
   console.log(" без соперника:",api.metaOf(lane,null).map(x=>H[x.id][0]).join(", "));
 }
 // роум
-st.tab="roam";st.chips=new Set();draw(false);console.log("\nроум без ситуации:",api.roamRank().slice(0,4).map(x=>H[x.id][0]+" "+x.sc.toFixed(1)).join(", "));
-for(const [k] of ROAM_CHIPS){st.chips=new Set([k]);draw(false);console.log(" "+k+":",api.roamRank().slice(0,3).map(x=>H[x.id][0]+" "+x.sc.toFixed(1)).join(", "));}
-st.chips=new Set(["dive","notank"]);draw(false);console.log(" dive+notank:",api.roamRank().slice(0,3).map(x=>H[x.id][0]).join(", "));
-st.ban=new Set(ROAM_META.map(m=>m.id));st.chips=new Set();draw(false);console.log(" все метовые в бане:",api.roamRank().slice(0,3).map(x=>H[x.id][0]).join(", "),/Бери:/.test(res()));
+// роум: два списка и карточка выбранного героя
+st.tab="roam";st.ban=new Set();st.roamSel=null;draw(false);
+{const t=res();
+ if(!/Мои роумеры/.test(t)||!/Метовые роумеры патча/.test(t)||!/Открыть «Мои»/.test(t)) bad.push("roam lists");
+ if(/Что видно|Почему он|Тир-лист роума|Порядок:/.test(t)) bad.push("roam old blocks left");
+ const top=ROAM_META.map(m=>m.id).sort((a,b)=>MH[b][0]-MH[a][0])[0];
+ const card=(t.match(/id="rcard">[\s\S]*?<span class="name">([^<]+)</)||[])[1];
+ if(card!==H[top][0]||!t.includes('id="rcard"')||!/Как играть/.test(t)||!/Закуп на всю игру/.test(t)) bad.push("roam default card "+st.roamSel);
+ console.log("\nроум по умолчанию:",card,"| метовые:",ROAM_META.map(m=>m.id).sort((a,b)=>MH[b][0]-MH[a][0]).map(i=>H[i][0]).join(", "));}
+st.ban=new Set(ROAM_META.map(m=>m.id));st.roamSel=null;draw(false);
+if(/id="rcard"/.test(res())||!/Все эти роумеры в бане/.test(res())||(res().match(/data-unban=/g)||[]).length!==ROAM_META.length) bad.push("roam all banned");
+st.ban=new Set();
+api.my.pool=new Set(); st.roamSel=null; draw(false); api.my.pool=new Set(["khufra"]); draw(false);
+if(!res().includes('<span class="name">Хуфра<')) bad.push("roam default follows pool");
+st.roamSel="floryn"; draw(false); if(!res().includes('<span class="name">Флорин<')) bad.push("roam manual pick kept");
+api.my.pool=new Set(); st.roamSel=null;
 for(const m of ROAM_META){if(!B[m.id]&&!B[m.id+"@roam"])bad.push("noBuild roam "+m.id);}
 // баны убирают героя из советов
 st.ban=new Set(["masha","bruno"]);st.tab="exp";st.enemy.exp="freya";st.pick=0;draw(false);
@@ -53,8 +65,8 @@ st.tab="bans";draw(false);if(!/Следующий бан/.test(res()))bad.push("
   if(api.metaOf("gold",null)[0].id!==[...my.pool][0]||!/Твои герои и сильные герои патча/.test(R())) bad.push("blind pool first");
   // роум: свой не-метовый роумер первым
   const metaIds=new Set(ROAM_META.map(m=>m.id)), extra=LANES.roam.order.find(id=>!metaIds.has(id));
-  my.pool=new Set([extra]); st.tab="roam"; st.chips=new Set(); st.pick=0; draw(false);
-  if(api.roamRank()[0].id!==extra||!/Твои роумеры/.test(R())||!/Твой герой из пула/.test(R())) bad.push("roam pool "+extra);
+  my.pool=new Set([extra]); st.tab="roam"; st.roamSel=null; draw(false);
+  if(!R().includes('<span class="name">'+H[extra][0]+'<')||!/Мои роумеры/.test(R())||!/твой пул/.test(R())||/Открыть «Мои»/.test(R())) bad.push("roam pool "+extra);
   // баны: опасные для пула
   my.pool=new Set(LANES.gold.order.slice(0,4)); st.tab="bans"; draw(false);
   if(!api.poolThreats().length||!/Опасны для твоих героев/.test(R())) bad.push("pool threats");
@@ -118,8 +130,8 @@ st.tab="bans";draw(false);if(!/Следующий бан/.test(res()))bad.push("
     "| против Бартса:",api.countersOf("exp","barats").slice(0,4).map(x=>H[x.id][0]+(x.mech?"(мех)":" "+x.meas.toFixed(1))).join(", ")||"мета: "+api.metaOf("exp","barats").map(x=>H[x.id][0]).join(", "),
     "| против Альфы:",api.countersOf("exp","alpha").slice(0,4).map(x=>H[x.id][0]+" "+x.meas.toFixed(1)).join(", ")||"мета");
   // Хелкарт в пуле — первый на роуме, со своей сборкой и комбо
-  my.pool=new Set(["helcurt"]); my.pl={helcurt:"roam"}; st.tab="roam"; st.chips=new Set(); st.pick=0; draw(false);
-  if(!/Бери: Хелкарт/.test(R())||!/Острый удар/.test(R())||!/Как играть: Хелкарт/.test(R())||/Кара/.test(R())) bad.push("helcurt roam render");
+  my.pool=new Set(["helcurt"]); my.pl={helcurt:"roam"}; st.tab="roam"; st.roamSel=null; draw(false);
+  if(!R().includes('<span class="name">Хелкарт<')||!/Острый удар/.test(R())||!/Как играть/.test(R())||!/Комбо в драке/.test(R())||/Кара/.test(R())) bad.push("helcurt roam render");
   // журнал: роль для героя двух линий
   my.games=[]; my.last=null; my.pool=new Set(["gloo"]); my.pl={gloo:"roam"};
   st.tab="my"; st.jr={h:"gloo",e:null,eSet:false,lane:null,msg:"",undo:0,io:"",confirmClear:false}; draw(false);
@@ -142,8 +154,8 @@ st.tab="bans";draw(false);if(!/Следующий бан/.test(res()))bad.push("
   if(!/Тир-лист линии золота/.test(R())||!/<i class="tr tS">S<\/i><span>Иритель/.test(R())) bad.push("gold tier list");
   if(!/class="tr t[SABCD]"/.test(els["#grid"].innerHTML)) bad.push("grid tier badge");
   st.tab="exp"; st.enemy.exp="masha"; draw(false); if(!/-тир/.test(R())) bad.push("verdict tier tag");
-  st.tab="roam"; st.chips=new Set(); draw(false);
-  if(!/Тир-лист роума/.test(R())||!/Лолита<sup>\?<\/sup>/.test(R())) bad.push("roam tier list");
+  st.tab="roam"; st.roamSel=null; draw(false);
+  if(!/class="tr t[SABCD]"/.test(R())) bad.push("roam tier badges");
   for(const lane of ["gold","exp","roam"]){const c={};LANES[lane].order.forEach(id=>c[T(id)]=(c[T(id)]||0)+1);console.log("тиры",lane,JSON.stringify(c));}
 }
 // адреса
