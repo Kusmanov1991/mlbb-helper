@@ -22,15 +22,16 @@ function tierBlock(ids,title){
   return `<div><h2 class="sp">${title}</h2><div class="tiers">${rows.map(([t,xs])=>`<div class="tierrow"><i class="tr t${t}">${t}</i><span>${xs.map(id=>`${star(id)}${esc(H[id][0])}${fewGames(id)?"<sup>?</sup>":""}`).join(", ")}</span></div>`).join("")}</div>
     <p class="note">Свои тиры по винрейту на Мифической чести за 7 дней: S — от 54%, A — от 52%, B — от 50%, C — от 48%, D — ниже.${ids.some(fewGames)?" Знак ? — героя берут редко, винрейт посчитан по малому числу игр.":""} Тир — сила героя в патче, а не контрпик.</p></div>`;
 }
-const TITLE={gold:"линии золота",exp:"линии опыта",roam:"для роума",bans:"и баны",my:"и мой журнал"};
+const TITLE={gold:"линии золота",exp:"линии опыта",roam:"для роума",bans:"и баны",my:"и мой журнал",chat:"и фразы для чата"};
 const RU2ID={};for(const k in H)RU2ID[H[k][0]]=k;
 const wrOf=id=>MH[id]?MH[id][0]:50;
 const banOf=id=>MH[id]?MH[id][1]:0;
 const popOf=id=>POP[id]||0;
-const TABS=["gold","exp","roam","bans","my"];   // мид и лес спрятаны: данные остались, вкладок нет
+const TABS=["gold","exp","roam","bans","my","chat"];   // мид и лес спрятаны: данные остались, вкладок нет
 
 const st={tab:"gold",enemy:{gold:null,exp:null},pick:0,ban:new Set(),roamSel:null,
-  jr:{h:null,e:null,eSet:false,lane:null,msg:"",undo:0,io:"",confirmClear:false},poolLane:"gold"};
+  jr:{h:null,e:null,eSet:false,lane:null,msg:"",undo:0,io:"",confirmClear:false},poolLane:"gold",
+  chatTheme:"team",chatRole:null};
 
 // ---------- мой пул и журнал матчей: хранятся только в этом браузере ----------
 const STORE_KEY="mlbbHelper.v1";
@@ -446,6 +447,58 @@ function poolThreats(){
     .filter(t=>(t.s>=2&&wrOf(t.id)>=48)||t.j).sort((a,b)=>b.s-a.s).slice(0,5);
 }
 
+// ---------- вкладка «Чат»: готовые короткие фразы, нажатие копирует ----------
+const CHAT_ROLES=["roam","exp","gold"];
+// роль для фраз о пати: выбрана вручную, иначе линия, где больше всего героев из пула (при равенстве — роум)
+function chatRole(){
+  if(CHAT_ROLE[st.chatRole]) return st.chatRole;
+  const n=l=>[...my.pool].filter(id=>(inLane(id,my.pl[id])?my.pl[id]:heroLane(id))===l).length;
+  return CHAT_ROLES.reduce((a,b)=>n(b)>n(a)?b:a);
+}
+const chatText=(m,role)=>m.replace(/\{(r|na|p)\}/g,(_,k)=>CHAT_ROLE[role][k]);
+const usesRole=th=>th.groups.some(g=>g.m.some(m=>/\{(r|na|p)\}/.test(m)));
+function drawChat(){
+  const th=CHAT.find(x=>x.k===st.chatTheme)||CHAT[0], role=chatRole();
+  $("#result").innerHTML=`
+    <div class="seg" id="chatSeg" role="group" aria-label="Кому пишем">${CHAT.map(x=>`<button type="button" data-ct="${x.k}" aria-pressed="${x===th}">${esc(x.t)}</button>`).join("")}</div>
+    <p class="note">${esc(th.hint)}</p>
+    ${usesRole(th)?`<div class="jrrole"><span>Моя роль:</span>${CHAT_ROLES.map(l=>`<button class="tog" type="button" data-cr="${l}" aria-pressed="${l===role}">${LANE_NAME[l]}</button>`).join("")}</div>`:""}
+    ${th.groups.map(g=>`<div><h2 class="sp">${esc(g.h)}</h2><ul class="msgs">${g.m.map(m=>{const t=chatText(m,role);
+      return `<li><button type="button" class="msg" data-copy="${esc(t)}"><span class="mt">${esc(t)}</span><span class="mc" aria-hidden="true">${t.length}</span></button></li>`;}).join("")}</ul></div>`).join("")}
+    <p class="note">Нажми на фразу — она скопируется. В игре зажми поле ввода чата и выбери «Вставить». Число справа — длина фразы: все короче ${CHAT_MAX} знаков, чтобы влезать в лимит чата.</p>`;
+}
+let toastT=0;
+function toast(msg){
+  const el=$("#toast"); if(!el) return;
+  el.textContent=msg; el.classList.add("on");
+  clearTimeout(toastT); toastT=setTimeout(()=>{el.classList.remove("on"); toastT=setTimeout(()=>{el.textContent="";},300);},2200);
+}
+async function copyText(t){
+  try{ if(navigator.clipboard&&navigator.clipboard.writeText){ await navigator.clipboard.writeText(t); return true; } }catch(e){}
+  // запасной путь для браузеров без доступа к буферу обмена
+  try{
+    const ta=document.createElement("textarea");
+    ta.value=t; ta.setAttribute("readonly",""); ta.style.cssText="position:fixed;top:0;left:0;width:1px;height:1px;opacity:0";
+    document.body.appendChild(ta); ta.select(); try{ta.setSelectionRange(0,t.length);}catch(_){}
+    const ok=document.execCommand("copy"); ta.remove(); return !!ok;
+  }catch(e){ return false; }
+}
+async function chatCopy(btn,t){
+  const ok=await copyText(t);
+  document.querySelectorAll(".msg.ok").forEach(b=>b.classList.remove("ok"));
+  if(ok){
+    btn.classList.add("ok"); setTimeout(()=>btn.classList.remove("ok"),2200);
+    toast("Скопировано: "+t);
+    return true;
+  }
+  // не дали скопировать: показываем фразу в поле и выделяем — можно скопировать вручную
+  const li=btn.closest("li"); let inp=li&&li.querySelector("input");
+  if(li&&!inp){inp=document.createElement("input"); inp.readOnly=true; inp.className="mfall"; inp.setAttribute("aria-label","Фраза для копирования"); li.appendChild(inp);}
+  if(inp){inp.value=t; inp.focus(); inp.select(); try{inp.setSelectionRange(0,t.length);}catch(_){}}
+  toast("Не скопировалось само: фраза выделена, скопируй её вручную");
+  return false;
+}
+
 // ---------- отрисовка и адрес ----------
 function setHash(){
   const lane=laneOf(), h=lane&&st.enemy[lane]?lane+"-"+st.enemy[lane]:st.tab;
@@ -456,10 +509,11 @@ function draw(scroll){
   $("#laneTitle").textContent=TITLE[st.tab];
   const lane=laneOf();
   $("#pickKnown").hidden=!lane;
-  $("#pickMy").hidden=st.tab!=="my"; $("#poolCard").hidden=st.tab!=="my"; $("#sitCard").hidden=st.tab==="bans"||st.tab==="my"||st.tab==="roam";
+  $("#pickMy").hidden=st.tab!=="my"; $("#poolCard").hidden=st.tab!=="my"; $("#sitCard").hidden=!lane;   // сборка по ситуации — только на золоте и опыте
   if(lane){drawGrid(); st.enemy[lane]?drawVs(lane,st.enemy[lane]):drawBlind(lane);}
   else if(st.tab==="roam"){drawRoam();}
   else if(st.tab==="my"){drawJr();drawMyStats();drawPool();}
+  else if(st.tab==="chat"){drawChat();}
   else drawBans();
   if(SIT[st.tab]) $("#sit").innerHTML=SIT[st.tab].map(([en,t])=>`<div>${ico(en)}<p><b>${esc(IT[en][0])}</b>${esc(t)}</p></div>`).join("");
   setHash();
@@ -472,6 +526,7 @@ function fromHash(){
   const h=location.hash.slice(1); if(!h) return false;
   if(h==="bans"||h==="draft"){st.tab="bans";return true;}
   if(h==="my"){st.tab="my";return true;}
+  if(h==="chat"){st.tab="chat";return true;}
   if(h==="roam"||h.startsWith("roam-")){st.tab="roam";return true;}
   if(h==="gold"||h==="exp"){st.tab=h;return true;}
   if(EG[h]){st.tab="gold";st.enemy.gold=h;return true;}
@@ -504,6 +559,10 @@ $("#result").addEventListener("click",e=>{
   if(d.ban){st.ban.has(d.ban)?st.ban.delete(d.ban):st.ban.add(d.ban);st.pick=0;drawBans();return;}
   if(d.reset){st.ban.clear();st.pick=0;if($("#bq"))$("#bq").value="";drawBans();return;}
   if(d.tab){st.tab=d.tab;st.pick=0;draw(true);return;}
+  // чат
+  if(d.ct){st.chatTheme=d.ct;drawChat();return;}
+  if(d.cr){st.chatRole=d.cr;drawChat();return;}
+  if(d.copy!=null){chatCopy(a,d.copy);return;}
   // журнал
   const J=st.jr;
   if(d.rec){const lane=laneOf(); J.h=d.rec; J.e=lane?st.enemy[lane]:null; J.eSet=true; J.lane=st.tab==="roam"?"roam":lane; J.msg=""; J.undo=0;

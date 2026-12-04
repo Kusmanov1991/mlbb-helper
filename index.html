@@ -194,6 +194,21 @@ ul.bans{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
 #bq{margin-top:8px}
 #bfound{margin-top:8px}
 .grid.scroll{max-height:320px;overflow-y:auto;padding:2px}
+#laneSeg{grid-auto-flow:row;grid-template-columns:repeat(6,minmax(0,1fr))}
+@media (max-width:459px){#laneSeg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#chatSeg button{font-size:14px;padding:10px 4px}
+ul.msgs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.msg{appearance:none;width:100%;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:15px;font-weight:500;line-height:1.3;border-radius:10px;padding:10px 12px;min-height:44px;display:flex;align-items:center;gap:10px;cursor:pointer;text-align:left}
+.msg .mt{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.msg .mc{flex:none;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.msg:active{background:var(--panel-2)}
+.msg.ok{background:var(--good-soft);border-color:var(--good)}
+.msg.ok .mc{font-size:0}
+.msg.ok .mc::after{content:"✓";font-size:16px;font-weight:700;color:var(--good)}
+.mfall{width:100%;margin-top:6px;padding:10px 12px;border-radius:10px;border:1px solid var(--gold);background:var(--panel);color:var(--ink);font:inherit}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:20;width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;line-height:1.3;padding:10px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;transform:translate(-50%,12px);pointer-events:none;transition:opacity .15s,transform .15s}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
 @media (prefers-reduced-motion:no-preference){.chip,.alt,.tog,.seg button{transition:background-color .12s,border-color .12s}}
 </style>
 </head>
@@ -211,6 +226,7 @@ ul.bans{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
       <button type="button" data-tab="roam">Роум</button>
       <button type="button" data-tab="bans">Баны</button>
       <button type="button" data-tab="my">Мои</button>
+      <button type="button" data-tab="chat">Чат</button>
     </div>
   </div>
 
@@ -243,6 +259,8 @@ ul.bans{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     <div class="grid" id="poolGrid"></div>
   </section>
 
+  <div id="toast" role="status" aria-live="polite"></div>
+
   <section class="card" id="sitCard">
     <h2>Что менять в сборке по ситуации</h2>
     <div class="sit" id="sit"></div>
@@ -253,6 +271,7 @@ ul.bans{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
     <div><b>Золото и опыт.</b> Если соперник выбран, показываются только прямые контрпики: герои, которые по статистике выигрывают этот матчап хотя бы на +1 п.п., или контрят его механикой умений. Варианты «переживи начало и перерасти» не считаются. Если прямого контрпика нет, показаны сильнейшие герои линии по винрейту, которых этот соперник не контрит. «≈X% побед» = винрейт героя + матчап. Если соперник не выбран — сильнейшие герои линии и кто их контрит.</div>
     <div><b>План на матчап.</b> Начало и середина игры взяты из разобранной вручную пары, а если её нет — из статистики винрейта по стадиям игры (до 10, 10–16 и после 16 минуты) у обоих героев.</div>
     <div><b>Роум.</b> Два списка: твои роумеры из пула (отмечаются во вкладке «Мои») и метовые роумеры патча, по винрейту на Мифической чести. Нажми на героя — покажу, как играть, комбо и сборку. Забаненный герой помечен «в бане», нажатие снимает бан.</div>
+    <div><b>Чат.</b> Короткие готовые фразы: поддержать своих, подколоть соперников без оскорблений, позвать союзника или найти пати, GG в конце. Нажми на фразу — она скопируется, в игре вставь её в чат. Все фразы короче 40 знаков, с запасом под лимит длины сообщения в чате.</div>
     <div><b>Тиры.</b> Свои, по винрейту героя на Мифической чести за 7 дней (один на все линии): S — от 54%, A — от 52%, B — от 50%, C — от 48%, D — ниже 48%. Знак ? — героя берут реже чем в 0,2% игр, винрейт по малому числу матчей. Тир — сила героя в патче, а не контрпик: против конкретного соперника смотри прямые контрпики.</div>
     <div><b>Мой пул и журнал.</b> Хранятся только в этом браузере, на сервер ничего не уходит. Герои из пула идут первыми в советах, если подходят под правило вкладки, а в банах показаны герои, которые их контрят. Журнал считает твой личный винрейт по героям, ролям и соперникам на линии.</div>
     <div><b>Баны.</b> Список отсортирован по угрозе = (винрейт − 50) + бан-рейт / 20. У героев, которых банят очень часто, винрейт посчитан по меньшему числу игр.</div>
@@ -1089,6 +1108,36 @@ const ROAM_META=[{"id": "marcel", "when": "Самый сильный роуме�
 Object.assign(IT,{"Warrior Boots": ["Сапоги воина", "boot", "b"], "Sky Piercer": ["Пронзающий небеса", "blade", "p"], "Rapid Boots": ["Сапоги-скороходы", "boot", "b"]});
 Object.assign(SP,{"Vengeance": "Возмездие", "Purify": "Очищение", "Retribution": "Кара"});
 for(const [k,v] of Object.entries({"obsidia": [["Warrior Boots", "Corrosion Scythe", "Demon Hunter Sword", "Golden Staff", "Malefic Gun", "Wind of Nature"], "Flicker", "Пик силы — Коса коррозии и Меч охотника на демонов (9–11 мин). Ульт без заряженной пассивки слабый."], "bruno": [["Swift Boots", "Haas's Claws", "Berserker's Fury", "Malefic Gun", "Windtalker", "Blade of Despair"], "Flicker", "Крит в первую очередь. Губительный пулемёт — единственное пробитие в сборке. Пик силы — Когти Хааса и Ярость берсерка (7–9 мин)."], "masha": [["Tough Boots", "Corrosion Scythe", "Thunder Belt", "Demon Hunter Sword", "Guardian Helmet", "Golden Staff"], "Flicker", "Скорость атаки быстрее ломает Раны и копит удары в ярости. Штормовой пояс и Защитный шлем дают живучесть, а урон ульта растёт от бонусного здоровья."], "argus": [["Swift Boots", "Corrosion Scythe", "Demon Hunter Sword", "Golden Staff", "Haas's Claws", "Malefic Roar"], "Flicker", "Крит и скорость атаки чаще запускают Демонический удар. Пик силы — Коса коррозии и Меч охотника на демонов (7–9 мин)."], "aulus": [["Tough Boots", "War Axe", "Brute Force Breastplate", "Rose Gold Meteor", "Queen's Wings", "Malefic Roar"], "Flicker", "Пик силы — Топор войны и Кираса грубой силы (7–9 мин). Против сильного магического урона бери Золотой метеор раньше."], "edith": [["Tough Boots", "Thunder Belt", "Oracle", "Dominance Ice", "Feather of Heaven", "Immortality"], "Flicker", "В форме стрелка защита превращается в магическую силу. Штормовой пояс: подброс, затем автоатака — чистый урон и сильное замедление."], "lukas": [["Tough Boots", "War Axe", "Hunter Strike", "Queen's Wings", "Oracle", "Immortality"], "Flicker", "Пик силы — Топор войны и Удар охотника (8–10 мин). Оракул усиливает лечение от второго умения."], "bane": [["Tough Boots", "Endless Battle", "Hunter Strike", "Blade of the Heptaseas", "Malefic Roar", "Immortality"], "Flicker", "Физическая сборка: пассивка усиливает автоатаку после каждого умения. Пик силы — Бесконечная битва и Удар охотника: дави башни."], "cici": [["Tough Boots", "War Axe", "Brute Force Breastplate", "Queen's Wings", "Oracle", "Immortality"], "Vengeance", "Пик силы — Топор войны и Кираса грубой силы (8–10 мин). Против сильного магического контроля оставь Прочные сапоги."], "sora": [["Tough Boots", "Queen's Wings", "Oracle", "Dominance Ice", "Brute Force Breastplate", "Rose Gold Meteor"], "Flicker", "Сильнее всего до 10-й минуты: дави линию и забирай черепах. Против сильного урона замени последний слот на Бессмертие."], "benedetta": [["Tough Boots", "Hunter Strike", "War Axe", "Blade of Despair", "Malefic Roar", "Immortality"], "Flicker", "Заходи рывком, бей серией и уходи до ответного контроля."], "dyrroth": [["Tough Boots", "War Axe", "Hunter Strike", "Blade of Despair", "Malefic Roar", "Immortality"], "Flicker", "Твоя сила — комбо, которое режет броню. Пик силы — с 10-й по 16-ю минуту: в это время ищи драки."], "aldous": [["Tough Boots", "Endless Battle", "Brute Force Breastplate", "Blade of Despair", "Malefic Roar", "Immortality"], "Flicker", "Стаки удара важнее предметов: фарми их на миньонах весь матч. Бесконечная битва добавляет урон после каждого умения."]}))B[k]={i:v[0],s:v[1],n:v[2]};
+// ---------- фразы для чата в игре (вкладка «Чат») ----------
+// Каждая фраза — не длиннее CHAT_MAX знаков: в чате MLBB есть лимит длины, test.js это проверяет.
+// {r} — роль («роум»), {na} — «на роуме», {p} — кого ищем в дуо («лесника»). Роль выбирается на вкладке.
+const CHAT_MAX=40;
+const CHAT_ROLE={
+  roam:{r:"роум",na:"на роуме",p:"лесника"},
+  exp:{r:"опыт",na:"на опыте",p:"лесника"},
+  gold:{r:"золото",na:"на золоте",p:"роумера"}
+};
+const CHAT=[
+  {k:"team",t:"Своим",hint:"В командный чат: поддержать своих, особенно когда отстаём.",groups:[
+    {h:"В начале игры",m:["Всем удачи! Играем дружно","Без флейма, играем на победу","Держимся вместе, по одному не ходим","Первую черепаху берём вместе"]},
+    {h:"Когда отстаём",m:["Не сдаёмся, камбэк реален!","Одна хорошая драка, и мы в игре","Ещё не вечер. Фармим и ждём ошибку","Лорд решает всё, собираемся вместе","Не тильтуем, их можно переиграть","Сдадимся, и шанса точно не будет"]},
+    {h:"Похвалить",m:["Красава! Так держать","Шикарный заход!","Спасибо за помощь на линии!","Ты тащишь, продолжай!"]},
+    {h:"Когда ругаются",m:["Ребят, без ругани, нам ещё играть","Ошибки у всех, давайте дальше","Спорим после игры, сейчас играем"]}
+  ]},
+  {k:"foe",t:"Врагам",hint:"В общий чат, чтобы видели соперники. Подкалывай без оскорблений: за них жалуются, и чат могут закрыть.",groups:[
+    {h:"После драки или объекта",m:["Спасибо за черепаху!","Спасибо за лорда!","Хорошая попытка!","Почти получилось!","Ваш лес теперь наш","Ваша башня передаёт привет"]},
+    {h:"Когда ведём",m:["Мы только разогреваемся","Дальше будет только сложнее","Камбэка не будет, проверено","Счёт говорит сам за себя","Можете сдаваться, мы не обидимся","Удачи в следующей игре!"]}
+  ]},
+  {k:"party",t:"Пати",hint:"Союзнику после игры — в чат матча или в личку. Поиск пати — в общий чат. Роль подставится в фразы.",groups:[
+    {h:"Позвать после игры",m:["Хорошо сыграли! Добавь в друзья","Кидаю заявку в друзья, сыграем ещё?","Ты сильно играешь. Пойдём в пати?","Давай ещё катку вместе?","Сыграем в дуо? Я {na}"]},
+    {h:"Ищу пати",m:["Ищу пати в ранг. Я {na}","Мифик, {r}. Ищу стак на вечер","Ищу {p} в дуо, я {na}","Собираю пятёрку в ранг. Кто в деле?","Ищу постоянного напарника в ранг","Играю без токса, ищу команду","Кто в ранг? Пиши в личку"]}
+  ]},
+  {k:"gg",t:"GG",hint:"В конце матча — своим и соперникам.",groups:[
+    {h:"Победа",m:["GG! Спасибо команде","Красиво вытащили, всем спасибо","GG WP, было круто"]},
+    {h:"Поражение",m:["GG. Не наш день, бывает","Хорошо держались, в следующей отыграем","Спасибо за игру, без обид"]},
+    {h:"Соперникам",m:["Сильно сыграли, уважение","GG, хорошая была игра"]}
+  ]}
+];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const num=n=>n.toFixed(1).replace(".",",");
@@ -1113,15 +1162,16 @@ function tierBlock(ids,title){
   return `<div><h2 class="sp">${title}</h2><div class="tiers">${rows.map(([t,xs])=>`<div class="tierrow"><i class="tr t${t}">${t}</i><span>${xs.map(id=>`${star(id)}${esc(H[id][0])}${fewGames(id)?"<sup>?</sup>":""}`).join(", ")}</span></div>`).join("")}</div>
     <p class="note">Свои тиры по винрейту на Мифической чести за 7 дней: S — от 54%, A — от 52%, B — от 50%, C — от 48%, D — ниже.${ids.some(fewGames)?" Знак ? — героя берут редко, винрейт посчитан по малому числу игр.":""} Тир — сила героя в патче, а не контрпик.</p></div>`;
 }
-const TITLE={gold:"линии золота",exp:"линии опыта",roam:"для роума",bans:"и баны",my:"и мой журнал"};
+const TITLE={gold:"линии золота",exp:"линии опыта",roam:"для роума",bans:"и баны",my:"и мой журнал",chat:"и фразы для чата"};
 const RU2ID={};for(const k in H)RU2ID[H[k][0]]=k;
 const wrOf=id=>MH[id]?MH[id][0]:50;
 const banOf=id=>MH[id]?MH[id][1]:0;
 const popOf=id=>POP[id]||0;
-const TABS=["gold","exp","roam","bans","my"];   // мид и лес спрятаны: данные остались, вкладок нет
+const TABS=["gold","exp","roam","bans","my","chat"];   // мид и лес спрятаны: данные остались, вкладок нет
 
 const st={tab:"gold",enemy:{gold:null,exp:null},pick:0,ban:new Set(),roamSel:null,
-  jr:{h:null,e:null,eSet:false,lane:null,msg:"",undo:0,io:"",confirmClear:false},poolLane:"gold"};
+  jr:{h:null,e:null,eSet:false,lane:null,msg:"",undo:0,io:"",confirmClear:false},poolLane:"gold",
+  chatTheme:"team",chatRole:null};
 
 // ---------- мой пул и журнал матчей: хранятся только в этом браузере ----------
 const STORE_KEY="mlbbHelper.v1";
@@ -1537,6 +1587,58 @@ function poolThreats(){
     .filter(t=>(t.s>=2&&wrOf(t.id)>=48)||t.j).sort((a,b)=>b.s-a.s).slice(0,5);
 }
 
+// ---------- вкладка «Чат»: готовые короткие фразы, нажатие копирует ----------
+const CHAT_ROLES=["roam","exp","gold"];
+// роль для фраз о пати: выбрана вручную, иначе линия, где больше всего героев из пула (при равенстве — роум)
+function chatRole(){
+  if(CHAT_ROLE[st.chatRole]) return st.chatRole;
+  const n=l=>[...my.pool].filter(id=>(inLane(id,my.pl[id])?my.pl[id]:heroLane(id))===l).length;
+  return CHAT_ROLES.reduce((a,b)=>n(b)>n(a)?b:a);
+}
+const chatText=(m,role)=>m.replace(/\{(r|na|p)\}/g,(_,k)=>CHAT_ROLE[role][k]);
+const usesRole=th=>th.groups.some(g=>g.m.some(m=>/\{(r|na|p)\}/.test(m)));
+function drawChat(){
+  const th=CHAT.find(x=>x.k===st.chatTheme)||CHAT[0], role=chatRole();
+  $("#result").innerHTML=`
+    <div class="seg" id="chatSeg" role="group" aria-label="Кому пишем">${CHAT.map(x=>`<button type="button" data-ct="${x.k}" aria-pressed="${x===th}">${esc(x.t)}</button>`).join("")}</div>
+    <p class="note">${esc(th.hint)}</p>
+    ${usesRole(th)?`<div class="jrrole"><span>Моя роль:</span>${CHAT_ROLES.map(l=>`<button class="tog" type="button" data-cr="${l}" aria-pressed="${l===role}">${LANE_NAME[l]}</button>`).join("")}</div>`:""}
+    ${th.groups.map(g=>`<div><h2 class="sp">${esc(g.h)}</h2><ul class="msgs">${g.m.map(m=>{const t=chatText(m,role);
+      return `<li><button type="button" class="msg" data-copy="${esc(t)}"><span class="mt">${esc(t)}</span><span class="mc" aria-hidden="true">${t.length}</span></button></li>`;}).join("")}</ul></div>`).join("")}
+    <p class="note">Нажми на фразу — она скопируется. В игре зажми поле ввода чата и выбери «Вставить». Число справа — длина фразы: все короче ${CHAT_MAX} знаков, чтобы влезать в лимит чата.</p>`;
+}
+let toastT=0;
+function toast(msg){
+  const el=$("#toast"); if(!el) return;
+  el.textContent=msg; el.classList.add("on");
+  clearTimeout(toastT); toastT=setTimeout(()=>{el.classList.remove("on"); toastT=setTimeout(()=>{el.textContent="";},300);},2200);
+}
+async function copyText(t){
+  try{ if(navigator.clipboard&&navigator.clipboard.writeText){ await navigator.clipboard.writeText(t); return true; } }catch(e){}
+  // запасной путь для браузеров без доступа к буферу обмена
+  try{
+    const ta=document.createElement("textarea");
+    ta.value=t; ta.setAttribute("readonly",""); ta.style.cssText="position:fixed;top:0;left:0;width:1px;height:1px;opacity:0";
+    document.body.appendChild(ta); ta.select(); try{ta.setSelectionRange(0,t.length);}catch(_){}
+    const ok=document.execCommand("copy"); ta.remove(); return !!ok;
+  }catch(e){ return false; }
+}
+async function chatCopy(btn,t){
+  const ok=await copyText(t);
+  document.querySelectorAll(".msg.ok").forEach(b=>b.classList.remove("ok"));
+  if(ok){
+    btn.classList.add("ok"); setTimeout(()=>btn.classList.remove("ok"),2200);
+    toast("Скопировано: "+t);
+    return true;
+  }
+  // не дали скопировать: показываем фразу в поле и выделяем — можно скопировать вручную
+  const li=btn.closest("li"); let inp=li&&li.querySelector("input");
+  if(li&&!inp){inp=document.createElement("input"); inp.readOnly=true; inp.className="mfall"; inp.setAttribute("aria-label","Фраза для копирования"); li.appendChild(inp);}
+  if(inp){inp.value=t; inp.focus(); inp.select(); try{inp.setSelectionRange(0,t.length);}catch(_){}}
+  toast("Не скопировалось само: фраза выделена, скопируй её вручную");
+  return false;
+}
+
 // ---------- отрисовка и адрес ----------
 function setHash(){
   const lane=laneOf(), h=lane&&st.enemy[lane]?lane+"-"+st.enemy[lane]:st.tab;
@@ -1547,10 +1649,11 @@ function draw(scroll){
   $("#laneTitle").textContent=TITLE[st.tab];
   const lane=laneOf();
   $("#pickKnown").hidden=!lane;
-  $("#pickMy").hidden=st.tab!=="my"; $("#poolCard").hidden=st.tab!=="my"; $("#sitCard").hidden=st.tab==="bans"||st.tab==="my"||st.tab==="roam";
+  $("#pickMy").hidden=st.tab!=="my"; $("#poolCard").hidden=st.tab!=="my"; $("#sitCard").hidden=!lane;   // сборка по ситуации — только на золоте и опыте
   if(lane){drawGrid(); st.enemy[lane]?drawVs(lane,st.enemy[lane]):drawBlind(lane);}
   else if(st.tab==="roam"){drawRoam();}
   else if(st.tab==="my"){drawJr();drawMyStats();drawPool();}
+  else if(st.tab==="chat"){drawChat();}
   else drawBans();
   if(SIT[st.tab]) $("#sit").innerHTML=SIT[st.tab].map(([en,t])=>`<div>${ico(en)}<p><b>${esc(IT[en][0])}</b>${esc(t)}</p></div>`).join("");
   setHash();
@@ -1563,6 +1666,7 @@ function fromHash(){
   const h=location.hash.slice(1); if(!h) return false;
   if(h==="bans"||h==="draft"){st.tab="bans";return true;}
   if(h==="my"){st.tab="my";return true;}
+  if(h==="chat"){st.tab="chat";return true;}
   if(h==="roam"||h.startsWith("roam-")){st.tab="roam";return true;}
   if(h==="gold"||h==="exp"){st.tab=h;return true;}
   if(EG[h]){st.tab="gold";st.enemy.gold=h;return true;}
@@ -1595,6 +1699,10 @@ $("#result").addEventListener("click",e=>{
   if(d.ban){st.ban.has(d.ban)?st.ban.delete(d.ban):st.ban.add(d.ban);st.pick=0;drawBans();return;}
   if(d.reset){st.ban.clear();st.pick=0;if($("#bq"))$("#bq").value="";drawBans();return;}
   if(d.tab){st.tab=d.tab;st.pick=0;draw(true);return;}
+  // чат
+  if(d.ct){st.chatTheme=d.ct;drawChat();return;}
+  if(d.cr){st.chatRole=d.cr;drawChat();return;}
+  if(d.copy!=null){chatCopy(a,d.copy);return;}
   // журнал
   const J=st.jr;
   if(d.rec){const lane=laneOf(); J.h=d.rec; J.e=lane?st.enemy[lane]:null; J.eSet=true; J.lane=st.tab==="roam"?"roam":lane; J.msg=""; J.undo=0;

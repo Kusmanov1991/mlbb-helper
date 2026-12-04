@@ -1,11 +1,12 @@
 // Быстрая проверка логики страницы без браузера: node tools/test.js
 const html=require("fs").readFileSync(__dirname+"/../index.html","utf8");
 const s=html.match(/<script>([\s\S]*)<\/script>/)[1];
-const els={};const mk=id=>els[id]||(els[id]={id,innerHTML:"",hidden:false,value:"",textContent:"",dataset:{},addEventListener(){},setAttribute(){},scrollIntoView(){},focus(){},setSelectionRange(){}});
+const els={};const mk=id=>els[id]||(els[id]={id,innerHTML:"",hidden:false,value:"",textContent:"",dataset:{},addEventListener(){},setAttribute(){},scrollIntoView(){},focus(){},setSelectionRange(){},
+  classList:{s:new Set(),add(c){this.s.add(c)},remove(c){this.s.delete(c)},contains(c){return this.s.has(c)}}});
 global.document={querySelector:q=>mk(q),querySelectorAll:()=>[]};
 global.localStorage={d:{},getItem(k){return k in this.d?this.d[k]:null},setItem(k,v){this.d[k]=String(v)},removeItem(k){delete this.d[k]}};
 global.location={hash:""};global.history={replaceState(_,__,h){location.hash=h}};global.addEventListener=()=>{};global.matchMedia=()=>({matches:true});
-const api=new Function(s+";return {st,draw,LANES,BL,B,H,IT,SP,MH,PROF,ROAM_META,countersOf,metaOf,fromHash,MU,my,saveMy,loadMy,jrRecord,jrUndo,importMy,poolThreats,autoEnemy,nGames,STORE_KEY,tierOf,fewGames};")();
+const api=new Function(s+";return {st,draw,LANES,BL,B,H,IT,SP,MH,PROF,ROAM_META,countersOf,metaOf,fromHash,MU,my,saveMy,loadMy,jrRecord,jrUndo,importMy,poolThreats,autoEnemy,nGames,STORE_KEY,tierOf,fewGames,CHAT,CHAT_ROLE,CHAT_MAX,chatText,chatRole,chatCopy};")();
 const {st,draw,LANES,B,H,IT,SP,MH,PROF,ROAM_META}=api;const bad=[];
 const res=()=>els["#result"].innerHTML;
 // сборки: 6 предметов, все предметы и заклинания известны
@@ -158,8 +159,47 @@ st.tab="bans";draw(false);if(!/Следующий бан/.test(res()))bad.push("
   if(!/class="tr t[SABCD]"/.test(R())) bad.push("roam tier badges");
   for(const lane of ["gold","exp","roam"]){const c={};LANES[lane].order.forEach(id=>c[T(id)]=(c[T(id)]||0)+1);console.log("тиры",lane,JSON.stringify(c));}
 }
+// чат: фразы короткие, роль подставляется, вкладка рисуется
+{
+  const {CHAT,CHAT_ROLE,CHAT_MAX,chatText}=api, my=api.my;
+  if(CHAT.map(x=>x.k).join()!=="team,foe,party,gg") bad.push("chat themes");
+  const base=CHAT.flatMap(th=>th.groups.flatMap(g=>g.m)); if(new Set(base).size!==base.length) bad.push("chat dup");
+  let longest="";
+  for(const m of base)for(const r in CHAT_ROLE){const t=chatText(m,r); if(t.length>longest.length) longest=t;
+    if(t.length>CHAT_MAX) bad.push("chat long "+t.length+" "+t);
+    if(/[{}]|\s{2}|^\s|\s$/.test(t)||!/^[А-Яа-яЁёA-Za-z0-9 ,.!?:-]+$/.test(t)) bad.push("chat chars "+t);}
+  console.log("\nчат:",base.length,"фраз, самая длинная",longest.length,"знаков:",longest);
+  my.pool=new Set(); my.pl={}; st.chatRole=null; st.chatTheme="team"; st.tab="chat"; draw(false);
+  if(!/data-ct="team" aria-pressed="true"/.test(res())||!res().includes("Не сдаёмся, камбэк реален!")||/Моя роль/.test(res())) bad.push("chat team render");
+  if(!els["#pickKnown"].hidden||!els["#pickMy"].hidden||!els["#poolCard"].hidden||!els["#sitCard"].hidden) bad.push("chat visibility");
+  if(els["#laneTitle"].textContent!=="и фразы для чата"||location.hash!=="#chat") bad.push("chat title/hash "+location.hash);
+  st.chatTheme="party"; draw(false);
+  if(!/Моя роль/.test(res())||!/data-cr="roam" aria-pressed="true"/.test(res())||!res().includes("Ищу пати в ранг. Я на роуме")) bad.push("chat party default roam");
+  my.pool=new Set(["masha","freya","khufra"]); draw(false);
+  if(api.chatRole()!=="exp"||!res().includes("Ищу пати в ранг. Я на опыте")) bad.push("chat role from pool "+api.chatRole());
+  st.chatRole="gold"; draw(false);
+  if(!res().includes("Ищу роумера в дуо, я на золоте")||!res().includes("Мифик, золото. Ищу стак на вечер")) bad.push("chat role gold");
+  st.chatTheme="foe"; draw(false); if(!/без оскорблений/.test(res())||!res().includes("Спасибо за черепаху!")) bad.push("chat foe");
+  st.chatTheme="nope"; draw(false); if(!/data-ct="team" aria-pressed="true"/.test(res())) bad.push("chat bad theme fallback");
+  if(/undefined|NaN|\[object/.test(res())) bad.push("chat render junk");
+  my.pool=new Set(); my.pl={}; st.chatRole=null; st.chatTheme="team";
+}
 // адреса
 st.tab="bans";location.hash="#predict-masha_brody";api.fromHash();if(st.tab!=="gold")bad.push("old predict link "+st.tab);
 if(els["#pickPred"]&&els["#pickPred"].hidden===false&&/Прогноз/.test(els["#pickPred"].innerHTML))bad.push("predict section left");
-for(const h of ["gold","exp","roam","bans","draft","gold-brody","exp-masha","mid-valir","jungle-ling","roam-pick","brody","predict-masha.marcel_brody","my"]){location.hash="#"+h;st.enemy={gold:null,exp:null};api.fromHash();draw(false);process.stdout.write(h+"→"+st.tab+(st.enemy[st.tab]?":"+st.enemy[st.tab]:"")+" ");}
-console.log("\nbad",bad);
+for(const h of ["gold","exp","roam","bans","draft","gold-brody","exp-masha","mid-valir","jungle-ling","roam-pick","brody","predict-masha.marcel_brody","my","chat"]){location.hash="#"+h;st.enemy={gold:null,exp:null};api.fromHash();draw(false);process.stdout.write(h+"→"+st.tab+(st.enemy[st.tab]?":"+st.enemy[st.tab]:"")+" ");}
+// копирование фразы: буфер обмена, а если не дали — поле с выделенной фразой
+(async()=>{
+  let clip=null;
+  const setNav=v=>Object.defineProperty(globalThis,"navigator",{value:v,configurable:true,writable:true});
+  const fakeBtn=()=>{const c=new Set(), li={kid:null,querySelector:()=>null,appendChild(x){this.kid=x;}};
+    return {c,li,classList:{add:k=>c.add(k),remove:k=>c.delete(k),contains:k=>c.has(k)},closest:()=>li};};
+  setNav({clipboard:{writeText:async t=>{clip=t;}}});
+  const b1=fakeBtn(); const ok=await api.chatCopy(b1,"GG! Спасибо команде");
+  if(!ok||clip!=="GG! Спасибо команде"||!b1.c.has("ok")||!/Скопировано: GG! Спасибо команде/.test(els["#toast"].textContent)||!els["#toast"].classList.contains("on")) bad.push("copy ok");
+  setNav({clipboard:{writeText:async()=>{throw new Error("denied");}}});
+  Object.assign(document,{createElement:tag=>({tag,style:{},value:"",setAttribute(){},select(){},setSelectionRange(){},focus(){},remove(){}}),body:{appendChild(){}},execCommand:()=>false});
+  const b2=fakeBtn(); const ok2=await api.chatCopy(b2,"Хорошая попытка!");
+  if(ok2||!b2.li.kid||b2.li.kid.value!=="Хорошая попытка!"||b2.li.kid.className!=="mfall"||!/Не скопировалось/.test(els["#toast"].textContent)) bad.push("copy fallback");
+  console.log("\nbad",bad);
+})();

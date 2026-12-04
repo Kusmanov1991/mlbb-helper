@@ -32,7 +32,7 @@ J=lambda o: json.dumps(o, ensure_ascii=False)
 PROF_JS = ('const PATIENCE=new Set(%s);\nconst PROF=%s;\nconst COMBO=%s;\nconst ROAM_META=%s;\nObject.assign(IT,%s);\nObject.assign(SP,%s);\n'
            'for(const [k,v] of Object.entries(%s))B[k]={i:v[0],s:v[1],n:v[2]};\n') % (
     J(_p.PATIENCE), J(_p.PROF), J(_p.COMBO), J(_p.ROAM_META), J(_p.ITEM_ADD), J(_p.SPELL_ADD), J(_p.BUILD_FIX))
-s = s[:i] + MU_JS + PROF_JS + open('runtime.js', encoding='utf8').read() + s[j:]
+s = s[:i] + MU_JS + PROF_JS + open('chat.js', encoding='utf8').read() + open('runtime.js', encoding='utf8').read() + s[j:]
 
 # markup
 rep('<title>Контрпики по всем линиям</title>', '<title>Контрпики MLBB по всем линиям</title>')
@@ -65,6 +65,7 @@ s = s[:_a] + """  <div class="switches">
       <button type="button" data-tab="roam">Роум</button>
       <button type="button" data-tab="bans">Баны</button>
       <button type="button" data-tab="my">Мои</button>
+      <button type="button" data-tab="chat">Чат</button>
     </div>
   </div>
 
@@ -97,7 +98,9 @@ s = s.replace('''  <section class="card" id="result" aria-live="polite"></sectio
     <div class="seg" id="poolSeg" role="group" aria-label="Линия"></div>
     <input id="poolq" type="search" placeholder="Поиск героя" autocomplete="off" aria-label="Найти героя для пула">
     <div class="grid" id="poolGrid"></div>
-  </section>''', 1)
+  </section>
+
+  <div id="toast" role="status" aria-live="polite"></div>''', 1)
 assert 'id="poolCard"' in s
 _a = s.index('  <footer>'); _b = s.index('  </footer>')
 s = s[:_a] + """  <footer>
@@ -105,6 +108,7 @@ s = s[:_a] + """  <footer>
     <div><b>Золото и опыт.</b> Если соперник выбран, показываются только прямые контрпики: герои, которые по статистике выигрывают этот матчап хотя бы на +1 п.п., или контрят его механикой умений. Варианты «переживи начало и перерасти» не считаются. Если прямого контрпика нет, показаны сильнейшие герои линии по винрейту, которых этот соперник не контрит. «≈X% побед» = винрейт героя + матчап. Если соперник не выбран — сильнейшие герои линии и кто их контрит.</div>
     <div><b>План на матчап.</b> Начало и середина игры взяты из разобранной вручную пары, а если её нет — из статистики винрейта по стадиям игры (до 10, 10–16 и после 16 минуты) у обоих героев.</div>
     <div><b>Роум.</b> Два списка: твои роумеры из пула (отмечаются во вкладке «Мои») и метовые роумеры патча, по винрейту на Мифической чести. Нажми на героя — покажу, как играть, комбо и сборку. Забаненный герой помечен «в бане», нажатие снимает бан.</div>
+    <div><b>Чат.</b> Короткие готовые фразы: поддержать своих, подколоть соперников без оскорблений, позвать союзника или найти пати, GG в конце. Нажми на фразу — она скопируется, в игре вставь её в чат. Все фразы короче 40 знаков, с запасом под лимит длины сообщения в чате.</div>
     <div><b>Тиры.</b> Свои, по винрейту героя на Мифической чести за 7 дней (один на все линии): S — от 54%, A — от 52%, B — от 50%, C — от 48%, D — ниже 48%. Знак ? — героя берут реже чем в 0,2% игр, винрейт по малому числу матчей. Тир — сила героя в патче, а не контрпик: против конкретного соперника смотри прямые контрпики.</div>
     <div><b>Мой пул и журнал.</b> Хранятся только в этом браузере, на сервер ничего не уходит. Герои из пула идут первыми в советах, если подходят под правило вкладки, а в банах показаны герои, которые их контрят. Журнал считает твой личный винрейт по героям, ролям и соперникам на линии.</div>
     <div><b>Баны.</b> Список отсортирован по угрозе = (винрейт − 50) + бан-рейт / 20. У героев, которых банят очень часто, винрейт посчитан по меньшему числу игр.</div>
@@ -206,6 +210,21 @@ ul.bans{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;ga
 #bq{margin-top:8px}
 #bfound{margin-top:8px}
 .grid.scroll{max-height:320px;overflow-y:auto;padding:2px}
+#laneSeg{grid-auto-flow:row;grid-template-columns:repeat(6,minmax(0,1fr))}
+@media (max-width:459px){#laneSeg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#chatSeg button{font-size:14px;padding:10px 4px}
+ul.msgs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.msg{appearance:none;width:100%;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:15px;font-weight:500;line-height:1.3;border-radius:10px;padding:10px 12px;min-height:44px;display:flex;align-items:center;gap:10px;cursor:pointer;text-align:left}
+.msg .mt{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.msg .mc{flex:none;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.msg:active{background:var(--panel-2)}
+.msg.ok{background:var(--good-soft);border-color:var(--good)}
+.msg.ok .mc{font-size:0}
+.msg.ok .mc::after{content:"✓";font-size:16px;font-weight:700;color:var(--good)}
+.mfall{width:100%;margin-top:6px;padding:10px 12px;border-radius:10px;border:1px solid var(--gold);background:var(--panel);color:var(--ink);font:inherit}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:20;width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;line-height:1.3;padding:10px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;transform:translate(-50%,12px);pointer-events:none;transition:opacity .15s,transform .15s}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
 '''
 rep('@media (prefers-reduced-motion:no-preference)', css + '@media (prefers-reduced-motion:no-preference)')
 # in-game Russian hero names (esports.ru / cyber.sports.ru lists)
